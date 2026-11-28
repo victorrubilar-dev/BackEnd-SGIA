@@ -97,5 +97,5 @@
 
 ## Carga masiva de inventario (`docs/carga-masiva-inventario.md` del backend)
 
-- [ ] Vista previa y carga con cruce de columnas y decisión por coincidencia.
-- [ ] Asistente en Inventario (PAN-01 y DIR-01).
+- [x] Vista previa y carga con cruce de columnas y decisión por coincidencia.
+- [x] Asistente en Inventario (PAN-01 y DIR-01).

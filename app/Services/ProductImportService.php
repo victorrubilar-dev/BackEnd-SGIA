@@ -239,7 +239,14 @@ class ProductImportService
                 $seen[$key] = $rowNumber;
             }
 
-            $errors = [...$errors, ...$this->validate($data, $action, $match)];
+            $problems = $this->validate($data, $action, $match);
+
+            // Si la categoría venía pero no se reconoció, no se repite además que falta.
+            if (($values['category'] ?? '') !== '') {
+                $problems = array_values(array_diff($problems, ['Falta la categoría.']));
+            }
+
+            $errors = [...$errors, ...$problems];
 
             $analyzed[] = [
                 'row' => $rowNumber,
