@@ -1,6 +1,6 @@
 # Código de activo en productos (`codigo_activo`)
 
-Estado: implementado en backend y web.
+Estado: implementado en backend y web. Para equipos y maquetas lo reemplaza `codigos-unidad.md` (el código de activo pasa a cada unidad).
 
 ## Problema
 El producto no tiene dónde registrar su código de activo.
