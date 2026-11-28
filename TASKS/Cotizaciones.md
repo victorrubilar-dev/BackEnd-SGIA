@@ -20,3 +20,8 @@
 - [x] Fase 4: `POST …/quotations` (archivo + total + precios), `POST …/select-quotation` (≥3).
   Tests: `SupplierAreaTest`, `PurchaseRequestTest`, `PurchaseRequestSendTest`, `PurchaseRequestQuotationTest`. 
 - [x] Fase 7: escrituras retiradas (`POST /api/quotations` → `405`; `POST …/resend`, `PATCH …/status`, `PATCH …/responses` → `404`); historial en solo lectura con `allowed_transitions: []` (`QuotationTest`).
+
+## Cotizaciones: lectura y comparación (`docs/cotizaciones-lectura-comparacion.md` del backend)
+
+- [ ] Matriz de comparación por ítem y proveedor con botón «Elegir».
+- [ ] Subida múltiple con lectura automática y revisión.

@@ -59,6 +59,8 @@ Los permisos se aplican en dos capas: middleware `role:...` en `routes/api.php` 
 - `ENDPOINTS.md`: catálogo de endpoints. Actualizarlo en el mismo cambio que modifique una ruta.
 - `TASKS/`: requisitos (REQ-xx) por módulo con checkboxes; `TASKS/README.md` tiene el índice FU → archivo y la regla: marcar `[x]` solo si está hecho **y** tiene test.
 - `docs/codigo-activo.md`: plan y contrato (implementado en backend y web) del campo opcional `products.codigo_activo`.
+- `docs/cotizaciones-lectura-comparacion.md`: plan (sin implementar) de lectura automática y comparación por ítem de cotizaciones.
+- `docs/carga-masiva-inventario.md`: plan (sin implementar) de la carga masiva de inventario desde Excel.
 - `docs/facturas-anteriores.md`: plan (sin implementar) de facturas de compras anteriores sin descuento y de la carrera detectada en la revisión.
 - `docs/cuenta-movil.md`: plan y contrato (implementado) de «Cuenta» y cierre de sesión en la app móvil.
 - `docs/escaneo-factura-movil.md`: plan y contrato (implementado; falta probar la lectura con una factura real) de la foto de factura desde la app móvil para DIR-01.

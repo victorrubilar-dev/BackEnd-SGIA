@@ -559,6 +559,9 @@ Todos responden un `.xlsx` (`Content-Disposition: attachment; filename="<prefijo
 
 | Método | Endpoint Planificado | Roles Previstos | Descripción | Ver |
 |---|---|---|---|---|
+| `POST` | `/api/purchase-requests/{id}/quotations/scan` | `DIR-01` | Lee una cotización y propone proveedor y precios; no guarda. | `docs/cotizaciones-lectura-comparacion.md` |
+| `POST` | `/api/products/import/preview` | `DIR-01`, `PAN-01` | Valida filas cruzadas desde Excel. | `docs/carga-masiva-inventario.md` |
+| `POST` | `/api/products/import` | `DIR-01`, `PAN-01` | Carga masiva de productos. | `docs/carga-masiva-inventario.md` |
 | `POST` | `/api/invoice-intakes/{id}/confirm` (`historical`, `add_to_stock`) | `DIR-01` | Parámetros nuevos para facturas de compras anteriores: sin presupuesto, stock por ítem. | `docs/facturas-anteriores.md` |
 | `GET` / `PUT` | `/api/equipment/{id}/specs` | Todos / `DIR-01` | Especificaciones técnicas, manual, fecha de compra y vida útil. | REQ-12 |
 | `GET` | `/api/products?storeroom_id={id}` | Todos (`auth`) | Parámetro nuevo del listado: cada producto suma `available_in_storeroom` (unidades `disponible` del pañol en equipos y maquetas; `quantity` en insumos). No excluye productos; sin el parámetro, la respuesta no cambia. `422` si `storeroom_id` no es válido. | `docs/disponibilidad-por-panol.md` |

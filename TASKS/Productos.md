@@ -94,3 +94,8 @@
 - [x] Envío por subpetición interna a la misma ruta: `.xlsx` adjunto con resumen, enlace si pasa de 8 MB, datos personales solo con enlace, sin adjunto si no hay filas; auditoría `report.email`. (`ReportSubscriptionTest`, `ReportSubscriptionSendTest`, `ReportSubscriptionPeriodTest`).
 - [x] `sgia:send-report-subscriptions` a las 07:00 (semanal lunes, mensual día 1, semestral 1-ene y 1-jul), una vez por período, pausa por `403`/`422`/usuario inactivo, reintentos. (`ReportSubscriptionTest`, `ReportSubscriptionSendTest`, `ReportSubscriptionPeriodTest`).
 - [x] `POST /api/me/report-subscriptions/{id}/send` («Enviar ahora», `202`, `throttle:sensitive`). (`ReportSubscriptionTest`, `ReportSubscriptionSendTest`, `ReportSubscriptionPeriodTest`).
+
+## Carga masiva de inventario (`docs/carga-masiva-inventario.md` del backend)
+
+- [ ] Vista previa y carga con cruce de columnas y decisión por coincidencia.
+- [ ] Asistente en Inventario (PAN-01 y DIR-01).
