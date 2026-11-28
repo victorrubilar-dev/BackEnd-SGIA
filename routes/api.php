@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\MetricsController;
 use App\Http\Controllers\Api\MonitoringController;
 use App\Http\Controllers\Api\OracleCategoryController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ProductImportController;
 use App\Http\Controllers\Api\PurchaseController;
 use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
@@ -359,6 +360,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::middleware('role:DIR-01,PAN-01')->get('/products/{product}/label', [ProductController::class, 'label']);
     Route::patch('/products/{product}/status', [ProductController::class, 'updateStatus']);
     Route::patch('/products/{product}/condition', [ProductController::class, 'updateCondition']);
+    // Carga masiva de inventario (docs/carga-masiva-inventario.md): antes de /products/{product}.
+    Route::middleware('role:DIR-01,PAN-01')->group(function () {
+        Route::post('/products/import/preview', [ProductImportController::class, 'preview']);
+        Route::post('/products/import', [ProductImportController::class, 'store'])->middleware('throttle:sensitive');
+    });
     Route::apiResource('products', ProductController::class);
 
     // Unidades de equipo (productos `equipo` y `maqueta`): lectura para todos,

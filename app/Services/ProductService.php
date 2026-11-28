@@ -12,7 +12,61 @@ use Illuminate\Validation\ValidationException;
 
 class ProductService
 {
-    public function __construct(private readonly StockAlertService $stockAlerts) {}
+    public function __construct(
+        private readonly StockAlertService $stockAlerts,
+        private readonly EquipmentUnitService $units,
+        private readonly BarcodeService $barcodes,
+        private readonly CodeSequenceService $codes,
+    ) {}
+
+    /**
+     * Alta de un producto ya validado (formulario y carga masiva): código, ubicación, valores por
+     * defecto y, en equipos y maquetas, sus unidades.
+     *
+     * @param  array<string, mixed>  $validated
+     * @param  array<int, string|null>  $serialNumbers
+     *
+     * @throws ValidationException
+     */
+    public function register(array $validated, ?string $description, ?int $userId, array $serialNumbers = []): Product
+    {
+        $type = $validated['type'] ?? Product::TYPE_EQUIPMENT;
+
+        // Insumo: PREFIJO-CARRERA-000001 (INS-IC-000001); equipo/maqueta llevan el código en cada unidad.
+        if (empty($validated['barcode'])) {
+            $validated['barcode'] = $type === Product::TYPE_SUPPLY
+                ? $this->codes->forType($type, $validated['career_id'] ?? null)
+                : $this->barcodes->generateUniqueCode();
+        }
+
+        $validated = $this->resolveLocation($validated, $description, $userId);
+        $validated['is_active'] ??= true;
+        $validated['stock_minimo'] ??= 5;
+        $validated['created_by'] = $userId;
+        $validated['updated_by'] = $userId;
+        unset($validated['units']);
+
+        $createsUnits = $type !== Product::TYPE_SUPPLY && (int) $validated['quantity'] > 0;
+
+        if ($createsUnits && empty($validated['cajon_id'])) {
+            throw ValidationException::withMessages([
+                'cajon_id' => 'Indica el cajón (cajon_id, o sala y cajon) donde se guardarán las unidades.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($validated, $createsUnits, $userId, $serialNumbers) {
+            $product = Product::create($validated);
+
+            if ($createsUnits) {
+                // Las unidades son la fuente de verdad: recalculan contadores y alertas.
+                $this->units->createUnits($product, (int) $validated['quantity'], ['cajon_id' => $validated['cajon_id']], $userId, $serialNumbers);
+            } else {
+                $this->stockAlerts->checkStock($product);
+            }
+
+            return $product;
+        });
+    }
 
     /**
      * Aplica los filtros del listado de productos (búsqueda, tipo, área, activo, proveedor, ubicación,

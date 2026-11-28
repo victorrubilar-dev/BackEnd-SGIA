@@ -12,6 +12,12 @@ class Product extends Model
 {
     use HasFactory;
 
+    /**
+     * Nombre de producto: letras, números y los signos habituales en planillas. `<` y `>` quedan fuera
+     * (auditoría de seguridad: el nombre se imprime en etiquetas y documentos).
+     */
+    public const NAME_REGEX = '/^[\p{L}\p{N}\s\-.,\/()"\'+#%&:;_°ºª×*=\[\]]+$/u';
+
     public const TYPE_EQUIPMENT = 'equipo';
 
     public const TYPE_SUPPLY = 'insumo';

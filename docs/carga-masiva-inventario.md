@@ -1,6 +1,6 @@
 # Carga masiva de inventario desde Excel con cruce de columnas
 
-Estado: plan, sin implementar.
+Estado: backend implementado; web sin implementar.
 
 ## Problema
 Las planillas del pañol tienen columnas distintas entre sí y hoy los productos se crean de a uno.
@@ -33,9 +33,12 @@ Las planillas del pañol tienen columnas distintas entre sí y hoy los productos
 ## Frontend (web)
 Botón «Importar Excel» en Inventario y asistente de cuatro pasos.
 
+## Detalles de implementación
+`ProductImportService`; el alta se movió a `ProductService::register` (lo usan formulario y carga). El cajón debe existir en la sala. Hasta 200 unidades por fila. Auditoría: la de cada producto (observers).
+
 ## Fases
-- [ ] 1. Backend: vista previa y validación, con pruebas.
-- [ ] 2. Backend: carga transaccional, coincidencias, unidades y auditoría.
+- [x] 1. Backend: vista previa y validación, con pruebas.
+- [x] 2. Backend: carga transaccional, coincidencias, unidades y auditoría.
 - [ ] 3. Web: lectura, cruce, revisión y resultado.
 - [ ] 4. Prueba con planillas reales y manual de usuario.
 

@@ -28,7 +28,7 @@ class StoreProductRequest extends FormRequest
                 'required',
                 'string',
                 'max:255',
-                'regex:/^[a-zA-Z0-9\sáéíóúÁÉÍÓÚñÑüÜ\-\.\,\/]+$/u',
+                'regex:'.Product::NAME_REGEX,
             ],
             'description' => ['nullable', 'string'],
             'barcode' => ['nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9._-]+$/', 'unique:products,barcode'],

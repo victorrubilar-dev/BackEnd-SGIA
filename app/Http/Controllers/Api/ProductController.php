@@ -18,7 +18,6 @@ use App\Models\Product;
 use App\Reports\ProductsReport;
 use App\Reports\ReportExporter;
 use App\Services\BarcodeService;
-use App\Services\CodeSequenceService;
 use App\Services\EquipmentPdfService;
 use App\Services\EquipmentUnitService;
 use App\Services\ProductService;
@@ -66,64 +65,16 @@ class ProductController extends Controller
      */
     public function store(
         StoreProductRequest $request,
-        BarcodeService $barcodeService,
-        StockAlertService $stockAlertService,
-        ProductService $products,
-        CodeSequenceService $codes,
-        EquipmentUnitService $units
+        ProductService $products
     ): JsonResponse {
         $validated = $request->validated();
 
-        // Generación automática de código de barras único si no se proporciona
-        if (empty($validated['barcode'])) {
-            $type = $validated['type'] ?? Product::TYPE_EQUIPMENT;
-            // Insumo: PREFIJO-CARRERA-000001 (INS-IC-000001); equipo/maqueta llevan el código en cada unidad.
-            $validated['barcode'] = $type === Product::TYPE_SUPPLY
-                ? $codes->forType($type, $validated['career_id'] ?? null)
-                : $barcodeService->generateUniqueCode();
-        }
-
-        $validated = $products->resolveLocation($validated, $request->input('descripcion'), $request->user()?->id);
-
-        if (! isset($validated['is_active'])) {
-            $validated['is_active'] = true;
-        }
-
-        if (! isset($validated['stock_minimo'])) {
-            $validated['stock_minimo'] = 5;
-        }
-
-        $validated['created_by'] = $request->user()?->id;
-        $validated['updated_by'] = $request->user()?->id;
-
-        unset($validated['units']);
-        $type = $validated['type'] ?? Product::TYPE_EQUIPMENT;
-        $createsUnits = $type !== Product::TYPE_SUPPLY && (int) $validated['quantity'] > 0;
-
-        if ($createsUnits && empty($validated['cajon_id'])) {
-            throw ValidationException::withMessages([
-                'cajon_id' => 'Indica el cajón (cajon_id, o sala y cajon) donde se guardarán las unidades.',
-            ]);
-        }
-
-        $product = DB::transaction(function () use ($validated, $createsUnits, $request, $units, $stockAlertService) {
-            $product = Product::create($validated);
-
-            if ($createsUnits) {
-                // Las unidades son la fuente de verdad: recalculan contadores y alertas.
-                $units->createUnits(
-                    $product,
-                    (int) $validated['quantity'],
-                    ['cajon_id' => $validated['cajon_id']],
-                    $request->user()?->id,
-                    array_map(fn ($u) => $u['serial_number'] ?? null, $request->input('units', []))
-                );
-            } else {
-                $stockAlertService->checkStock($product);
-            }
-
-            return $product;
-        });
+        $product = $products->register(
+            $validated,
+            $request->input('descripcion'),
+            $request->user()?->id,
+            array_map(fn ($u) => $u['serial_number'] ?? null, $request->input('units', []))
+        );
 
         return (new ProductResource($product->load(['supplier', 'cajon.location', 'location', 'oracleCategory'])))
             ->response()

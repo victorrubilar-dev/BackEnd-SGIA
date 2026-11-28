@@ -34,7 +34,7 @@ class UpdateProductRequest extends FormRequest
                 'required',
                 'string',
                 'max:255',
-                'regex:/^[a-zA-Z0-9\sáéíóúÁÉÍÓÚñÑüÜ\-\.\,\/]+$/u',
+                'regex:'.Product::NAME_REGEX,
             ],
             'description' => ['nullable', 'string'],
             'barcode' => [
