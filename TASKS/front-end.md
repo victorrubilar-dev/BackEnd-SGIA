@@ -565,4 +565,4 @@ Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; aud
 
 ## Cuenta en la app móvil (`docs/cuenta-movil.md` del backend)
 
-- [x] Hoja «Cuenta»: datos, cambio de contraseña, sesiones y cerrar sesión (docente y director).
+- [x] Pestaña «Cuenta»: datos, cambio de contraseña, sesiones y cerrar sesión (docente y director).
