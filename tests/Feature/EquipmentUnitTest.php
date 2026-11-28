@@ -53,7 +53,7 @@ class EquipmentUnitTest extends TestCase
             ->assertJsonPath('data.status', 'disponible')
             ->assertJsonPath('data.cajon_id', $cajon->id);
 
-        $this->assertMatchesRegularExpression('/^EQP-IC-\d{6}$/', $response->json('data.code'));
+        $this->assertMatchesRegularExpression('/^EQP-IC-\d{6}-\d{2}$/', $response->json('data.code'));
         $this->assertSame(1, $product->fresh()->quantity);
     }
 
@@ -303,7 +303,7 @@ class EquipmentUnitTest extends TestCase
         $units = EquipmentUnit::where('product_id', $id)->orderBy('id')->get();
         $this->assertCount(3, $units);
         $this->assertSame(['S-1', 'S-2', null], $units->pluck('serial_number')->all());
-        $this->assertMatchesRegularExpression('/^EQP-AP-\d{6}$/', $units[0]->code);
+        $this->assertMatchesRegularExpression('/^EQP-AP-\d{6}-\d{2}$/', $units[0]->code);
         $this->assertSame($payload['cajon_id'], $units[0]->cajon_id);
     }
 
@@ -315,7 +315,7 @@ class EquipmentUnitTest extends TestCase
             ...$this->unitPayload('ISD'), 'name' => 'Maqueta Antena', 'type' => 'maqueta', 'quantity' => 1,
         ])->assertCreated()->json('data.id');
 
-        $this->assertMatchesRegularExpression('/^MAQ-ISD-\d{6}$/', EquipmentUnit::where('product_id', $id)->value('code'));
+        $this->assertMatchesRegularExpression('/^MAQ-ISD-\d{6}-\d{2}$/', EquipmentUnit::where('product_id', $id)->value('code'));
     }
 
     public function test_equipment_creation_requires_cajon_and_career_when_quantity_positive(): void
@@ -369,7 +369,7 @@ class EquipmentUnitTest extends TestCase
         $this->assertSame(2, $created->where('status', 'disponible')->count());
         $this->assertSame(1, $created->where('status', 'en_reparacion')->count());
         $this->assertSame(1, $created->where('status', 'dado_de_baja')->count());
-        $this->assertMatchesRegularExpression('/^EQP-II-\d{6}$/', $created->first()->code);
+        $this->assertMatchesRegularExpression('/^EQP-II-\d{6}-\d{2}$/', $created->first()->code);
         $this->assertSame(2, $supply->fresh()->quantity);
         $this->assertSame($supply->cajon_id, $created->first()->cajon_id);
 

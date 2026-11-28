@@ -46,6 +46,8 @@ class Product extends Model
         'oracle_category_id',
         'master_code',
         'codigo_activo',
+        'unit_code_base',
+        'unit_code_last',
         'career_id',
         'maintenance_priority',
         'requires_calibration',

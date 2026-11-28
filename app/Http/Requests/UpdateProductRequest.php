@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesCodes;
 use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateProductRequest extends FormRequest
 {
+    use NormalizesCodes;
+
     public function authorize(): bool
     {
         $product = $this->route('product');
@@ -15,17 +18,9 @@ class UpdateProductRequest extends FormRequest
         return $this->user()?->can('update', $product) ?? false;
     }
 
-    /**
-     * `master_code` y `codigo_activo` se guardan sin espacios en los extremos y en mayúsculas; vacío pasa a `null`.
-     */
     protected function prepareForValidation(): void
     {
-        foreach (['master_code', 'codigo_activo'] as $field) {
-            if (is_string($this->input($field))) {
-                $code = mb_strtoupper(trim($this->input($field)));
-                $this->merge([$field => $code === '' ? null : $code]);
-            }
-        }
+        $this->normalizeCodes('master_code', 'codigo_activo');
     }
 
     public function rules(): array
@@ -61,7 +56,10 @@ class UpdateProductRequest extends FormRequest
             'area' => ['nullable', 'string', 'max:255'],
             'category_id' => ['sometimes', 'integer', 'exists:categories,id'],
             'master_code' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('products', 'master_code')->ignore($productId)],
-            'codigo_activo' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/'],
+            // Solo los insumos lo llevan en el producto; equipos y maquetas, en cada unidad.
+            'codigo_activo' => [...$this->assetCodeRules(), Rule::prohibitedIf(
+                fn () => $this->input('type', $product instanceof Product ? $product->type : null) !== Product::TYPE_SUPPLY && $this->filled('codigo_activo')
+            )],
             'oracle_category_id' => ['sometimes', 'nullable', 'integer', 'exists:oracle_categories,id'],
             'career_id' => ['nullable', 'integer', 'exists:careers,id'],
             'maintenance_priority' => ['sometimes', 'string', Rule::in(Product::MAINTENANCE_PRIORITIES)],
@@ -82,8 +80,7 @@ class UpdateProductRequest extends FormRequest
             'master_code.max' => 'El código maestro no puede superar los 30 caracteres.',
             'master_code.regex' => 'El código maestro solo admite letras, números, punto, guion y guion bajo.',
             'master_code.unique' => 'El código maestro ya está asignado a otro producto.',
-            'codigo_activo.max' => 'El código de activo no puede superar los 30 caracteres.',
-            'codigo_activo.regex' => 'El código de activo solo admite letras, números, punto, guion y guion bajo.',
+            ...$this->assetCodeMessages(),
             'oracle_category_id.exists' => 'La descripción de categoría seleccionada no existe.',
             'career_id.exists' => 'La carrera seleccionada no existe.',
             'maintenance_priority.in' => 'La prioridad de mantención debe ser A, B o C.',

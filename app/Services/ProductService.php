@@ -30,6 +30,7 @@ class ProductService
                     ->orWhere('barcode', 'ilike', $search)
                     ->orWhere('master_code', 'ilike', $search)
                     ->orWhere('codigo_activo', 'ilike', $search)
+                    ->orWhereHas('units', fn ($units) => $units->where('codigo_activo', 'ilike', $search))
                     ->orWhere('description', 'ilike', $search);
             });
         }

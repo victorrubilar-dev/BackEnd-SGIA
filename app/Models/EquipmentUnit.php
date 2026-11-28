@@ -41,6 +41,9 @@ class EquipmentUnit extends Model
         'cajon_id',
         'code',
         'serial_number',
+        'codigo_activo',
+        'codigo_activo_base',
+        'codigo_activo_seq',
         'invoice_intake_item_id',
         'status',
         'last_maintenance_at',
@@ -54,6 +57,7 @@ class EquipmentUnit extends Model
         return [
             'last_maintenance_at' => 'datetime',
             'next_maintenance_at' => 'datetime',
+            'codigo_activo_seq' => 'integer',
         ];
     }
 

@@ -109,7 +109,7 @@ final class ProductsReport implements Report
             ))->summarized([], null, ['Stock']),
             new ReportSheet(
                 'Unidades',
-                ['Código', 'Producto', 'Tipo', 'N° de serie', 'Estado', 'Sala', 'Cajón', 'Última mantención', 'Próxima mantención'],
+                ['Código', 'Producto', 'Tipo', 'N° de serie', 'Estado', 'Sala', 'Cajón', 'Última mantención', 'Próxima mantención', 'Código de activo'],
                 EquipmentUnit::query()
                     ->whereIn('product_id', $query()->select('products.id'))
                     ->with(['product', 'cajon.location'])
@@ -124,9 +124,10 @@ final class ProductsReport implements Report
                     $u->cajon?->codigo,
                     $u->last_maintenance_at,
                     $u->next_maintenance_at,
+                    $u->codigo_activo,
                 ],
                 [7 => XlsxWriter::DATE, 8 => XlsxWriter::DATE],
-                [18, 40, 10, 20, 15, 26, 16, 17, 18],
+                [18, 40, 10, 20, 15, 26, 16, 17, 18, 18],
             ),
         ];
     }

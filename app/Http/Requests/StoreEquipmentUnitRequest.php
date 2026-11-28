@@ -2,11 +2,19 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesCodes;
 use App\Models\EquipmentUnit;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreEquipmentUnitRequest extends FormRequest
 {
+    use NormalizesCodes;
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeCodes('codigo_activo');
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', EquipmentUnit::class) ?? false;
@@ -18,6 +26,7 @@ class StoreEquipmentUnitRequest extends FormRequest
             'cajon_id' => ['required', 'integer', 'exists:cajones,id'],
             'count' => ['sometimes', 'integer', 'min:1', 'max:200'],
             'code' => ['nullable', 'string', 'max:100', 'unique:equipment_units,code', 'prohibits:count'],
+            'codigo_activo' => $this->assetCodeRules(),
             'serial_number' => ['nullable', 'string', 'max:100', 'unique:equipment_units,serial_number', 'prohibits:count'],
             'serial_numbers' => ['sometimes', 'array'],
             'serial_numbers.*' => ['nullable', 'string', 'max:100', 'distinct', 'unique:equipment_units,serial_number'],
@@ -27,6 +36,7 @@ class StoreEquipmentUnitRequest extends FormRequest
     public function messages(): array
     {
         return [
+            ...$this->assetCodeMessages(),
             'cajon_id.required' => 'El cajón (estante) de la unidad es obligatorio.',
             'cajon_id.exists' => 'El cajón seleccionado no existe.',
             'count.min' => 'Debes crear al menos una unidad.',

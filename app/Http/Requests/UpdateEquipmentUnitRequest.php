@@ -2,12 +2,20 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesCodes;
 use App\Models\EquipmentUnit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateEquipmentUnitRequest extends FormRequest
 {
+    use NormalizesCodes;
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeCodes('codigo_activo');
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->can('update', $this->route('equipmentUnit')) ?? false;
@@ -20,6 +28,7 @@ class UpdateEquipmentUnitRequest extends FormRequest
 
         return [
             'code' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('equipment_units', 'code')->ignore($id)],
+            'codigo_activo' => $this->assetCodeRules(),
             'serial_number' => ['sometimes', 'nullable', 'string', 'max:100', Rule::unique('equipment_units', 'serial_number')->ignore($id)],
             'cajon_id' => ['sometimes', 'required', 'integer', 'exists:cajones,id'],
             'last_maintenance_at' => ['sometimes', 'nullable', 'date'],
@@ -32,6 +41,7 @@ class UpdateEquipmentUnitRequest extends FormRequest
     public function messages(): array
     {
         return [
+            ...$this->assetCodeMessages(),
             'code.unique' => 'Ya existe una unidad con ese código.',
             'serial_number.unique' => 'Ya existe una unidad con ese número de serie.',
             'cajon_id.exists' => 'El cajón seleccionado no existe.',

@@ -55,7 +55,7 @@ class EquipmentUnitService
     /**
      * Crea `$count` unidades `disponible`. Un `code` manual solo se acepta en el alta individual.
      *
-     * @param  array{cajon_id: int, code?: string|null, serial_number?: string|null}  $attributes
+     * @param  array{cajon_id: int, code?: string|null, serial_number?: string|null, codigo_activo?: string|null, invoice_intake_item_id?: int|null}  $attributes
      * @param  array<int, string|null>  $serialNumbers  series por posición (alta masiva)
      * @return Collection<int, EquipmentUnit>
      */
@@ -73,10 +73,10 @@ class EquipmentUnitService
             for ($i = 0; $i < $count; $i++) {
                 $manualCode = $count === 1 ? ($attributes['code'] ?? null) : null;
 
-                $units->push(EquipmentUnit::create([
+                $unit = EquipmentUnit::create([
                     'product_id' => $product->id,
                     'cajon_id' => $attributes['cajon_id'],
-                    'code' => $manualCode ?: $this->codes->forProduct($product),
+                    'code' => $manualCode ?: $this->nextCode($product),
                     'invoice_intake_item_id' => $attributes['invoice_intake_item_id'] ?? null,
                     'serial_number' => $count === 1
                         ? ($attributes['serial_number'] ?? ($serialNumbers[0] ?? null))
@@ -84,7 +84,10 @@ class EquipmentUnitService
                     'status' => EquipmentUnit::STATUS_AVAILABLE,
                     'created_by' => $userId,
                     'updated_by' => $userId,
-                ]));
+                ]);
+
+                $this->assignAssetCode($unit, $attributes['codigo_activo'] ?? null);
+                $units->push($unit);
             }
 
             $this->syncProductCounters($product);
@@ -149,19 +152,88 @@ class EquipmentUnitService
         $cajonId = $product->cajon_id ?? $this->unassignedCajon()->id;
 
         DB::transaction(function () use ($product, $plan, $cajonId, $userId) {
+            // El código de activo del insumo pasa a las unidades.
+            $assetCode = $product->codigo_activo;
+
             foreach ($plan as $status => $count) {
                 for ($i = 0; $i < $count; $i++) {
-                    EquipmentUnit::create([
+                    $unit = EquipmentUnit::create([
                         'product_id' => $product->id,
                         'cajon_id' => $cajonId,
-                        'code' => $this->codes->forProduct($product),
+                        'code' => $this->nextCode($product),
                         'status' => $status,
                         'created_by' => $userId,
                         'updated_by' => $userId,
                     ]);
+                    $this->assignAssetCode($unit, $assetCode);
                 }
             }
+            Product::whereKey($product->id)->update(['codigo_activo' => null]);
             $this->syncProductCounters($product);
+        });
+    }
+
+    /**
+     * Siguiente código de unidad: el número compartido del producto más el sufijo por orden de
+     * asignación (`EQP-AP-012456-01`). La fila del producto se bloquea para no repetir sufijos.
+     */
+    private function nextCode(Product $product): string
+    {
+        return DB::transaction(function () use ($product) {
+            $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $base = $locked->unit_code_base ?: $this->codes->forProduct($product);
+            $last = (int) $locked->unit_code_last;
+
+            do {
+                $code = sprintf('%s-%02d', $base, ++$last);
+            } while (EquipmentUnit::where('code', $code)->exists());
+
+            Product::whereKey($locked->id)->toBase()->update(['unit_code_base' => $base, 'unit_code_last' => $last]);
+
+            return $code;
+        });
+    }
+
+    /**
+     * Asigna o borra el código de activo de una unidad. Si otra unidad del producto ya lo tiene,
+     * la primera pasa a `-01` y las siguientes reciben `-02`, `-03`… por orden de asignación.
+     */
+    public function assignAssetCode(EquipmentUnit $unit, ?string $code): void
+    {
+        DB::transaction(function () use ($unit, $code) {
+            Product::whereKey($unit->product_id)->lockForUpdate()->firstOrFail();
+            $unit->refresh();
+
+            // Volver a guardar el mismo código (con o sin sufijo) no cambia nada.
+            if ($code !== null && ($code === $unit->codigo_activo || $code === $unit->codigo_activo_base)) {
+                return;
+            }
+
+            if ($code === null) {
+                $unit->forceFill(['codigo_activo' => null, 'codigo_activo_base' => null, 'codigo_activo_seq' => null])->save();
+
+                return;
+            }
+
+            $siblings = EquipmentUnit::where('product_id', $unit->product_id)
+                ->where('codigo_activo_base', $code)
+                ->whereKeyNot($unit->id);
+            $seq = (int) $siblings->max('codigo_activo_seq') + 1;
+
+            if ($seq > 1) {
+                // La que lo tenía sola (sin sufijo) recibe el suyo.
+                (clone $siblings)->where('codigo_activo', $code)->get()->each(
+                    fn (EquipmentUnit $first) => $first->forceFill([
+                        'codigo_activo' => sprintf('%s-%02d', $code, $first->codigo_activo_seq),
+                    ])->save()
+                );
+            }
+
+            $unit->forceFill([
+                'codigo_activo' => $seq > 1 ? sprintf('%s-%02d', $code, $seq) : $code,
+                'codigo_activo_base' => $code,
+                'codigo_activo_seq' => $seq,
+            ])->save();
         });
     }
 
@@ -219,7 +291,8 @@ class EquipmentUnitService
 
         if ($request->filled('search')) {
             $search = '%'.$request->string('search').'%';
-            $query->where(fn ($q) => $q->where('code', 'ilike', $search)->orWhere('serial_number', 'ilike', $search));
+            $query->where(fn ($q) => $q->where('code', 'ilike', $search)->orWhere('serial_number', 'ilike', $search)
+                ->orWhere('codigo_activo', 'ilike', $search));
         }
 
         if ($request->boolean('maintenance_due')) {

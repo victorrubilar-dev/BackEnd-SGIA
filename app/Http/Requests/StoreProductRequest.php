@@ -2,28 +2,23 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesCodes;
 use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreProductRequest extends FormRequest
 {
+    use NormalizesCodes;
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', Product::class) ?? false;
     }
 
-    /**
-     * `master_code` y `codigo_activo` se guardan sin espacios en los extremos y en mayúsculas; vacío pasa a `null`.
-     */
     protected function prepareForValidation(): void
     {
-        foreach (['master_code', 'codigo_activo'] as $field) {
-            if (is_string($this->input($field))) {
-                $code = mb_strtoupper(trim($this->input($field)));
-                $this->merge([$field => $code === '' ? null : $code]);
-            }
-        }
+        $this->normalizeCodes('master_code', 'codigo_activo');
     }
 
     public function rules(): array
@@ -51,7 +46,10 @@ class StoreProductRequest extends FormRequest
             'area' => ['nullable', 'string', 'max:255'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'master_code' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('products', 'master_code')],
-            'codigo_activo' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/'],
+            // Solo los insumos lo llevan en el producto; equipos y maquetas, en cada unidad.
+            'codigo_activo' => [...$this->assetCodeRules(), Rule::prohibitedIf(
+                fn () => $this->input('type', Product::TYPE_EQUIPMENT) !== Product::TYPE_SUPPLY && $this->filled('codigo_activo')
+            )],
             'oracle_category_id' => ['sometimes', 'nullable', 'integer', 'exists:oracle_categories,id'],
             'career_id' => [Rule::requiredIf(fn () => $this->needsGeneratedCode()), 'nullable', 'integer', Rule::exists('careers', 'id')->whereNotNull('code')],
             'maintenance_priority' => ['sometimes', 'string', Rule::in(Product::MAINTENANCE_PRIORITIES)],
@@ -86,8 +84,7 @@ class StoreProductRequest extends FormRequest
             'master_code.max' => 'El código maestro no puede superar los 30 caracteres.',
             'master_code.regex' => 'El código maestro solo admite letras, números, punto, guion y guion bajo.',
             'master_code.unique' => 'El código maestro ya está asignado a otro producto.',
-            'codigo_activo.max' => 'El código de activo no puede superar los 30 caracteres.',
-            'codigo_activo.regex' => 'El código de activo solo admite letras, números, punto, guion y guion bajo.',
+            ...$this->assetCodeMessages(),
             'oracle_category_id.exists' => 'La descripción de categoría seleccionada no existe.',
             'career_id.required' => 'La carrera es obligatoria para generar el código de barras.',
             'units.max' => 'No puedes indicar más series que la cantidad de unidades.',

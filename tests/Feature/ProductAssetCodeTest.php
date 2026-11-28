@@ -12,7 +12,7 @@ use Tests\Concerns\ReadsXlsx;
 use Tests\TestCase;
 
 /**
- * Código de activo opcional de los productos (`codigo_activo`).
+ * Código de activo opcional de los insumos (`products.codigo_activo`).
  */
 class ProductAssetCodeTest extends TestCase
 {
@@ -61,7 +61,7 @@ class ProductAssetCodeTest extends TestCase
 
     public function test_asset_code_can_be_changed_cleared_and_left_untouched(): void
     {
-        $product = Product::factory()->create(['codigo_activo' => 'AF-1']);
+        $product = Product::factory()->create(['type' => Product::TYPE_SUPPLY, 'codigo_activo' => 'AF-1']);
 
         $this->patchJson("/api/products/{$product->id}", ['stock_minimo' => 2])
             ->assertOk()->assertJsonPath('data.codigo_activo', 'AF-1');
@@ -73,7 +73,7 @@ class ProductAssetCodeTest extends TestCase
 
     public function test_asset_code_is_validated(): void
     {
-        $product = Product::factory()->create();
+        $product = Product::factory()->create(['type' => Product::TYPE_SUPPLY]);
 
         foreach (['AF 1', str_repeat('A', 31)] as $invalid) {
             $this->postJson('/api/products', $this->supplyPayload(['codigo_activo' => $invalid]))
@@ -81,6 +81,17 @@ class ProductAssetCodeTest extends TestCase
             $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => $invalid])
                 ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
         }
+    }
+
+    public function test_equipment_does_not_take_an_asset_code_on_the_product(): void
+    {
+        $product = Product::factory()->create(['type' => Product::TYPE_EQUIPMENT]);
+
+        $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => 'AF-1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
+        $this->postJson('/api/products', $this->supplyPayload(['type' => Product::TYPE_EQUIPMENT, 'quantity' => 0, 'codigo_activo' => 'AF-1']))
+            ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
+        $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => null])->assertOk();
     }
 
     public function test_export_includes_the_asset_code(): void

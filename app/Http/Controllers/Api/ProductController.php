@@ -177,6 +177,8 @@ class ProductController extends Controller
             // insumo -> equipo/maqueta: las unidades nacen de los contadores actuales.
             if ($becomesUnitManaged && ! $product->units()->exists()) {
                 $units->createUnitsFromCounters($product->fresh(), $request->user()?->id);
+                // La respuesta refleja los contadores y el código de activo que pasó a las unidades.
+                $product->refresh();
             }
         });
 

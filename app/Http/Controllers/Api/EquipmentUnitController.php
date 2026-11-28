@@ -20,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -48,7 +49,7 @@ class EquipmentUnitController extends Controller
         $created = $units->createUnits(
             $product,
             $request->integer('count', 1),
-            $request->safe()->only(['cajon_id', 'code', 'serial_number']),
+            $request->safe()->only(['cajon_id', 'code', 'serial_number', 'codigo_activo']),
             $request->user()?->id,
             array_values($request->input('serial_numbers', []))
         );
@@ -105,9 +106,16 @@ class EquipmentUnitController extends Controller
     /**
      * PATCH /api/equipment-units/{equipmentUnit}
      */
-    public function update(UpdateEquipmentUnitRequest $request, EquipmentUnit $equipmentUnit): EquipmentUnitResource
+    public function update(UpdateEquipmentUnitRequest $request, EquipmentUnit $equipmentUnit, EquipmentUnitService $units): EquipmentUnitResource
     {
-        $equipmentUnit->update($request->validated() + ['updated_by' => $request->user()?->id]);
+        DB::transaction(function () use ($request, $equipmentUnit, $units) {
+            $equipmentUnit->update($request->safe()->except('codigo_activo') + ['updated_by' => $request->user()?->id]);
+
+            // Solo si viene en la petición: omitirlo no lo toca.
+            if ($request->has('codigo_activo')) {
+                $units->assignAssetCode($equipmentUnit, $request->validated('codigo_activo'));
+            }
+        });
 
         return new EquipmentUnitResource($this->loadDetail($equipmentUnit));
     }

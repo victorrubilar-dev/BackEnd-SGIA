@@ -36,7 +36,7 @@ Por producto, las unidades con código `(EQP|MAQ|PRO)-CARRERA-000000` se ordenan
 - Búsqueda de unidades y de productos incluye el código de activo de las unidades. Excel: columna «Código de activo» en las hojas de unidades.
 
 ## Fases
-- [ ] Backend: migración con renumeración, servicio, API, búsqueda, Excel y tests.
+- [x] Backend: migración con renumeración, servicio, API, búsqueda, Excel y tests (`UnitCodeSuffixTest`).
 - [ ] Web: código de activo al agregar unidades, editarlo y verlo en la tabla de unidades; ocultarlo en el producto para equipos y maquetas.
 
 ## Fuera de alcance

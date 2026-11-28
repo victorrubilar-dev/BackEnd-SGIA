@@ -174,7 +174,7 @@ class ResourceContractTest extends TestCase
 
     public function test_equipment_unit_resource(): void
     {
-        $this->assertKeys(EquipmentUnitResource::class, EquipmentUnit::factory()->create(), explode(',', 'cajon_id,code,created_at,created_by,id,last_maintenance_at,next_maintenance_at,product_id,serial_number,status,updated_at,updated_by'));
+        $this->assertKeys(EquipmentUnitResource::class, EquipmentUnit::factory()->create(), explode(',', 'cajon_id,code,codigo_activo,created_at,created_by,id,last_maintenance_at,next_maintenance_at,product_id,serial_number,status,updated_at,updated_by'));
     }
 
     public function test_incident_report_resource(): void

@@ -1363,12 +1363,6 @@ parameters:
 			path: app/Notifications/LoanStatusNotification.php
 
 		-
-			message: '#^Offset ''invoice_intake_item…'' on array\{cajon_id\: int, code\?\: string\|null, serial_number\?\: string\|null\} on left side of \?\? does not exist\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/EquipmentUnitService.php
-
-		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:overdue\(\)\.$#'
 			identifier: method.notFound
 			count: 1

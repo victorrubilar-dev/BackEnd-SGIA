@@ -27,6 +27,7 @@ class EquipmentUnitResource extends JsonResource
             'product' => new ProductResource($this->whenLoaded('product')),
             'code' => $this->code,
             'serial_number' => $this->serial_number,
+            'codigo_activo' => $this->codigo_activo,
             'status' => $this->status,
             'cajon_id' => $this->cajon_id,
             'cajon' => new CajonResource($this->whenLoaded('cajon')),
