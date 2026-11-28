@@ -1,6 +1,6 @@
 # Cierre de brechas de la matriz de trazabilidad
 
-Estado: plan en ejecución.
+Estado: implementado.
 
 ## Decisiones (usuario, 28-11-2026)
 - La seguridad web (HTTPS, CSP, análisis activo) se hace al subir a la nube.
@@ -16,7 +16,7 @@ Estado: plan en ejecución.
 - [x] 3. Parámetros del sistema (AD-01): margen de alerta de stock y horarios de atención informativos.
 - [x] 4. Foto de producto con subida; productos menos demandados en analítica.
 - [x] 5. PAN-01 sube facturas en borrador. El RUT escaneado y la lectura del número de la guía ya estaban implementados.
-- [ ] 6. Revisión de accesibilidad, medición con usuarios simultáneos en local, matriz y manual actualizados.
+- [x] 6. Revisión de accesibilidad (queda "label-content-name-mismatch"), medición con 20 usuarios en local, matriz y manual actualizados.
 
 ## Fuera de alcance
 - Dar de baja roles y prefijos de código: son fijos y de ellos dependen los permisos y los códigos ya impresos.

@@ -593,3 +593,18 @@ Fuente de verdad: `php artisan route:list --path=api` (214 rutas, contando las v
 | Método | Endpoint | Roles | Descripción |
 |---|---|---|---|
 | `POST` | `/api/invoice-intakes/{id}/confirm` | `DIR-01` | Con `historical=true` exige `historical_reason`, rechaza presupuesto y orden, y solo suma al inventario los ítems con `add_to_stock`. |
+
+## Cierre de brechas (implementado, `docs/cierre-trazabilidad.md`)
+
+| Método | Endpoint | Roles | Descripción |
+|---|---|---|---|
+| `GET` | `/api/alerts/critical-stock`, `/api/alerts/export` | `AD-01`, `DIR-01`, `PAN-01` | Cambio: AD-01 las ve; no resuelve. |
+| `POST` | `/api/incident-reports` | `PRO-01`, `PAN-01` | Nuevo `attachment` (PDF, Word o imagen, 10 MB). |
+| `POST` / `PATCH` | `/api/categories`, `/api/categories/{id}` | `AD-01` | Alta, edición y `is_active`. |
+| `GET` | `/api/careers`, `/api/categories`, `/api/storerooms` | según ruta | Ocultan los dados de baja salvo `include_inactive=1`. |
+| `DELETE` | `/api/careers/{id}` | `AD-01` | `422` si tiene historial: desactivar. |
+| `GET` / `PUT` | `/api/settings` | todos / `AD-01` | Margen de alerta y horarios informativos. |
+| `GET` / `POST` | `/api/products/{id}/photo` | autenticado / `DIR-01`, `PAN-01` | Foto (`photo`, 5 MB); `ProductResource.has_photo`. |
+| `GET` | `/api/products/least-demanded` | `DIR-01`, `PAN-01` | `days` (180). |
+| `POST` | `/api/invoice-intakes` | `DIR-01`, `PAN-01` | PAN-01 solo `file`; respuesta reducida. |
+
