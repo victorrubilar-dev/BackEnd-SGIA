@@ -566,3 +566,8 @@ Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; aud
 ## Cuenta en la app móvil (`docs/cuenta-movil.md` del backend)
 
 - [x] Pestaña «Cuenta»: datos, cambio de contraseña, sesiones y cerrar sesión (docente y director).
+
+## Facturas de compras anteriores y carrera detectada (`docs/facturas-anteriores.md` del backend)
+
+- [ ] Revisión web: selector de presupuesto visible con la carrera detectada.
+- [ ] Confirmar como compra anterior (sin presupuesto, motivo, stock por ítem) y anular.
