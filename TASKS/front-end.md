@@ -556,3 +556,9 @@ Plan y contrato en `docs/reportes-rankings.md`. Aditivo: `GET /api/reports/top-s
 ## Suscripción de reportes por correo (implementado, noviembre 2026) — Informativo
 
 Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; auditoría suma la acción `report.email`). Aditivo: `GET/POST /api/me/report-subscriptions`, `PATCH/DELETE /api/me/report-subscriptions/{id}` y `POST /api/me/report-subscriptions/{id}/send`. En `/reportes`: botón «Recibir por correo» (frecuencia semanal, mensual o semestral con los filtros elegidos) y panel «Mis suscripciones» (pausar, enviar ahora, quitar; aviso si `meta.mail_enabled` es falso).
+
+## Foto de factura desde la app móvil (`docs/escaneo-factura-movil.md` del backend)
+
+- [ ] App móvil: DIR-01 puede ingresar y ve solo «Facturas».
+- [ ] App móvil: tomar o elegir la foto, enviarla a `POST /api/invoice-intakes` y ver el borrador creado.
+- [ ] Verificado con una factura real en un teléfono.

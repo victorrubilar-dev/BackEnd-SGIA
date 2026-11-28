@@ -98,3 +98,9 @@ La OC se emite **fuera del sistema** y se sube ligada al código de la solicitud
 - [x] `GET /api/invoice-intakes/export` (`DIR-01`): filtros `status`, `annual_budget_id`, `from`, `to`; hojas «Facturas» e «Ítems» (`InvoiceIntakeExportTest`).
 - [x] `GET /api/budgets/export` (`DIR-01`): filtros `year` y `career_id`; hojas «Resumen» y «Movimientos» (`BudgetExportTest`).
 - [x] `GET /api/suppliers/export` (`DIR-01`): filtros `area`, `category`, `is_active`, `search`; hoja «Proveedores» (`SupplierExportTest`).
+
+## Foto de factura desde la app móvil (`docs/escaneo-factura-movil.md` del backend)
+
+- [ ] App móvil: DIR-01 puede ingresar y ve solo «Facturas».
+- [ ] App móvil: tomar o elegir la foto, enviarla a `POST /api/invoice-intakes` y ver el borrador creado.
+- [ ] Verificado con una factura real en un teléfono.
