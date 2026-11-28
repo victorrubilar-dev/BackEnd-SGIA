@@ -476,7 +476,7 @@ Rutas y reglas en `ENDPOINTS.md` §6.1. Lectura `AD-01`, `DIR-01`, `PAN-01`; **t
 - Catálogo: `GET /api/oracle-categories` (lista completa sin paginar, `{id, name}`) y `POST /api/oracle-categories` (`{name}` → `201`; `422` si ya existe). Roles `AD-01`, `DIR-01`, `PAN-01`. El selector debe permitir elegir una existente o agregar una nueva.
 - `GET /api/products?search=` también busca por `master_code`.
 
-## Código de activo en productos (noviembre 2026, `docs/codigo-activo.md`) — Pronto
+## Código de activo en productos (noviembre 2026, `docs/codigo-activo.md`) — Implementado
 
 - `ProductResource` suma `codigo_activo` (string \| null).
 - `POST /api/products` y `PATCH /api/products/{id}` lo aceptan, **opcional**. `null` o `""` lo borran; omitirlo no lo toca. Máx. 30, letras, números, `.`, `-`, `_`; se guarda en mayúsculas; no es único.

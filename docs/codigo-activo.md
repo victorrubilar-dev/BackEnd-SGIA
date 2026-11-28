@@ -1,6 +1,6 @@
 # Código de activo en productos (`codigo_activo`)
 
-Estado: plan, sin implementar.
+Estado: implementado en backend y web.
 
 ## Problema
 El producto no tiene dónde registrar su código de activo.
@@ -20,7 +20,7 @@ El producto no tiene dónde registrar su código de activo.
 
 ## Fases
 - [x] Backend: migración, modelo, requests, resource, búsqueda, Excel y tests (`ProductAssetCodeTest`).
-- [ ] Web: tipos, api-client, formulario, alta rápida desde factura y ficha.
+- [x] Web: tipos, api-client, formulario, alta rápida desde factura y ficha.
 
 ## Fuera de alcance
 Código de activo por unidad, app móvil, PDFs y etiquetas.
