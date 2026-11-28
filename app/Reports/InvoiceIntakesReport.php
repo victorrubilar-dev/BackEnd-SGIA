@@ -51,7 +51,7 @@ final class InvoiceIntakesReport implements Report
         return [
             (new ReportSheet(
                 'Facturas',
-                ['Folio', 'Proveedor', 'RUT proveedor', 'OC', 'Solicitud', 'Carrera', 'Año presupuesto', 'Total', 'Estado', 'Recibida', 'Ingresada por'],
+                ['Folio', 'Proveedor', 'RUT proveedor', 'OC', 'Solicitud', 'Carrera', 'Año presupuesto', 'Total', 'Estado', 'Recibida', 'Ingresada por', 'Compra anterior (motivo)'],
                 (clone $this->query)
                     ->with(['purchase.supplier', 'purchase.purchaseRequest', 'annualBudget.career', 'user'])
                     ->orderByDesc('received_at')->orderByDesc('id'),
@@ -67,9 +67,10 @@ final class InvoiceIntakesReport implements Report
                     ReportValues::label($i->status),
                     $i->received_at,
                     $i->user?->name,
+                    $i->is_historical ? $i->historical_reason : null,
                 ],
                 [6 => XlsxWriter::INTEGER, 7 => XlsxWriter::MONEY, 9 => XlsxWriter::DATETIME],
-                [16, 30, 14, 18, 15, 30, 10, 14, 12, 17, 24],
+                [16, 30, 14, 18, 15, 30, 10, 14, 12, 17, 24, 40],
                 yearOf: 9,
             ))->summarized(['Estado', 'Carrera'], 'Total', ['Total']),
             (new ReportSheet(

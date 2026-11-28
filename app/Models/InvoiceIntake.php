@@ -27,12 +27,14 @@ class InvoiceIntake extends Model
     protected $fillable = [
         'user_id', 'annual_budget_id', 'purchase_id', 'pdf_path', 'document_number',
         'total_deducted', 'raw_ocr_payload', 'status', 'received_at',
+        'is_historical', 'historical_reason', 'career_id',
     ];
 
     protected function casts(): array
     {
         return [
             'total_deducted' => 'decimal:2',
+            'is_historical' => 'boolean',
             'raw_ocr_payload' => 'array',
             'received_at' => 'datetime',
         ];

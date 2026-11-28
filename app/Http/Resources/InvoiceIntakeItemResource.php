@@ -21,6 +21,7 @@ class InvoiceIntakeItemResource extends JsonResource
             'quantity' => $this->quantity,
             'unit_price' => $this->unit_price,
             'subtotal' => $this->subtotal,
+            'add_to_stock' => (bool) $this->resource->add_to_stock,
         ];
     }
 }

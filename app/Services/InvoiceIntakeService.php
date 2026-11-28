@@ -65,6 +65,115 @@ class InvoiceIntakeService
     }
 
     /**
+     * Confirma un borrador como compra anterior: queda como documento de auditoría, no descuenta
+     * presupuesto ni toca órdenes de compra, y solo suma al inventario los ítems marcados.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     *
+     * @throws ValidationException
+     */
+    public function confirmHistorical(InvoiceIntake $intake, string $documentNumber, array $items, int $userId, string $reason, ?int $careerId = null): InvoiceIntake
+    {
+        return DB::transaction(function () use ($intake, $documentNumber, $items, $userId, $reason, $careerId) {
+            $locked = $this->lockDraft($intake);
+
+            if ($locked->purchase_id !== null) {
+                throw ValidationException::withMessages(['historical' => 'El borrador está ligado a una orden de compra: no es una compra anterior.']);
+            }
+
+            // Por defecto nada entra al inventario: evita contar dos veces lo que ya está registrado.
+            [$rows] = $this->itemRows(array_map(fn (array $item) => $item + ['add_to_stock' => false], $items));
+
+            $this->assertNotDuplicate($locked, $documentNumber, $locked->raw_ocr_payload['supplier_id'] ?? null);
+
+            $locked->update([
+                'document_number' => $documentNumber,
+                'annual_budget_id' => null,
+                'total_deducted' => 0,
+                'is_historical' => true,
+                'historical_reason' => $reason,
+                'career_id' => $careerId ?? ($locked->raw_ocr_payload['career_id'] ?? null),
+                'status' => InvoiceIntake::STATUS_CONFIRMED,
+            ]);
+
+            $this->storeItems($locked, $rows, $userId);
+
+            AuditLogger::record('invoice_intake.historical', $locked, null, [
+                'document_number' => $documentNumber,
+                'reason' => $reason,
+                'stocked_items' => count(array_filter($rows, fn (array $row) => (bool) $row[1]['add_to_stock'])),
+            ]);
+
+            return $locked;
+        });
+    }
+
+    /** @throws ValidationException */
+    private function lockDraft(InvoiceIntake $intake): InvoiceIntake
+    {
+        $locked = InvoiceIntake::whereKey($intake->id)->lockForUpdate()->firstOrFail();
+
+        if ($locked->status !== InvoiceIntake::STATUS_DRAFT) {
+            throw ValidationException::withMessages([
+                'status' => "Solo se puede confirmar un ingreso en borrador (estado actual: {$locked->status}).",
+            ]);
+        }
+
+        return $locked;
+    }
+
+    /**
+     * Valida los ítems y calcula subtotales. El cajón solo se exige si el ítem entra al inventario.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array{0: list<array{0: Product, 1: array<string, mixed>, 2: int}>, 1: int} filas y total en centavos
+     *
+     * @throws ValidationException
+     */
+    private function itemRows(array $items): array
+    {
+        $products = Product::whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
+        $rows = [];
+        $totalCents = 0;
+
+        foreach ($items as $index => $item) {
+            $product = $products[$item['product_id']];
+
+            if ($product->hasUnits() && $item['add_to_stock']
+                && (empty($item['cajon_id']) || ! Cajon::whereKey($item['cajon_id'])->exists())) {
+                throw ValidationException::withMessages([
+                    "items.$index.cajon_id" => "El producto {$product->name} se ingresa por unidades: indica el cajón donde se guardará.",
+                ]);
+            }
+
+            $subtotalCents = $this->budgets->cents($item['unit_price']) * $item['quantity'];
+            $totalCents += $subtotalCents;
+            $rows[] = [$product, $item, $subtotalCents];
+        }
+
+        return [$rows, $totalCents];
+    }
+
+    /** @param  list<array{0: Product, 1: array<string, mixed>, 2: int}>  $rows */
+    private function storeItems(InvoiceIntake $intake, array $rows, int $userId): void
+    {
+        foreach ($rows as [$product, $item, $subtotalCents]) {
+            $intakeItem = $intake->items()->create([
+                'product_id' => $product->id,
+                'detected_name' => $item['detected_name'] ?? null,
+                'quantity' => $item['quantity'],
+                'unit_price' => $this->budgets->cents($item['unit_price']) / 100,
+                'subtotal' => $subtotalCents / 100,
+                'add_to_stock' => (bool) $item['add_to_stock'],
+            ]);
+
+            if ($item['add_to_stock']) {
+                $this->receiveStock($product, $item, $userId, $intakeItem);
+            }
+        }
+    }
+
+    /**
      * Confirma el borrador: ingresa el stock y descuenta el presupuesto, todo en una
      * transacción. Liga la factura a una orden de compra: la indicada en `$purchaseId` o, si no se indica,
      * la que coincida con lo facturado (ver `matchPurchase`).
@@ -76,46 +185,11 @@ class InvoiceIntakeService
     public function confirm(InvoiceIntake $intake, string $documentNumber, array $items, int $userId, ?int $purchaseId = null, ?int $budgetId = null, bool $allowOverBudget = false, bool $canAuthorizeOver = false): InvoiceIntake
     {
         return DB::transaction(function () use ($intake, $documentNumber, $items, $userId, $purchaseId, $budgetId, $allowOverBudget, $canAuthorizeOver) {
-            $locked = InvoiceIntake::whereKey($intake->id)->lockForUpdate()->firstOrFail();
+            $locked = $this->lockDraft($intake);
 
-            if ($locked->status !== InvoiceIntake::STATUS_DRAFT) {
-                throw ValidationException::withMessages([
-                    'status' => "Solo se puede confirmar un ingreso en borrador (estado actual: {$locked->status}).",
-                ]);
-            }
-
-            $products = Product::whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
-
-            $rows = [];
-            $totalCents = 0;
-
-            foreach ($items as $index => $item) {
-                $product = $products[$item['product_id']];
-
-                if ($product->hasUnits()) {
-                    if (empty($item['cajon_id']) || ! Cajon::whereKey($item['cajon_id'])->exists()) {
-                        throw ValidationException::withMessages([
-                            "items.$index.cajon_id" => "El producto {$product->name} se ingresa por unidades: indica el cajón donde se guardará.",
-                        ]);
-                    }
-                }
-
-                $subtotalCents = $this->budgets->cents($item['unit_price']) * $item['quantity'];
-                $totalCents += $subtotalCents;
-                $rows[] = [$product, $item, $subtotalCents];
-            }
-
-            foreach ($rows as [$product, $item, $subtotalCents]) {
-                $intakeItem = $locked->items()->create([
-                    'product_id' => $product->id,
-                    'detected_name' => $item['detected_name'] ?? null,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $this->budgets->cents($item['unit_price']) / 100,
-                    'subtotal' => $subtotalCents / 100,
-                ]);
-
-                $this->receiveStock($product, $item, $userId, $intakeItem);
-            }
+            // En el flujo normal todo lo facturado entra al inventario.
+            [$rows, $totalCents] = $this->itemRows(array_map(fn (array $item) => ['add_to_stock' => true] + $item, $items));
+            $this->storeItems($locked, $rows, $userId);
 
             // Compra: la del borrador, la indicada a mano o la que coincide con lo facturado.
             $purchaseId ??= $locked->purchase_id;
@@ -324,7 +398,8 @@ class InvoiceIntakeService
         $budget = $intake->annual_budget_id
             ? AnnualBudget::whereKey($intake->annual_budget_id)->lockForUpdate()->firstOrFail()
             : null;
-        $items = $intake->items()->with(['product', 'units'])->get();
+        // Solo se revierte lo que entró al inventario (una compra anterior puede no haber sumado).
+        $items = $intake->items()->where('add_to_stock', true)->with(['product', 'units'])->get();
 
         $insumoQuantities = [];
         $unitsToWriteOff = collect();

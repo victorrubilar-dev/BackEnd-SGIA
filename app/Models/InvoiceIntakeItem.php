@@ -11,7 +11,7 @@ class InvoiceIntakeItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['invoice_intake_id', 'product_id', 'detected_name', 'quantity', 'unit_price', 'subtotal'];
+    protected $fillable = ['invoice_intake_id', 'product_id', 'detected_name', 'quantity', 'unit_price', 'subtotal', 'add_to_stock'];
 
     protected function casts(): array
     {
@@ -19,6 +19,7 @@ class InvoiceIntakeItem extends Model
             'quantity' => 'integer',
             'unit_price' => 'decimal:2',
             'subtotal' => 'decimal:2',
+            'add_to_stock' => 'boolean',
         ];
     }
 

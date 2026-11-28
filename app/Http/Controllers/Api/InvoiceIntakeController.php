@@ -126,6 +126,19 @@ class InvoiceIntakeController extends Controller
 
     public function confirm(ConfirmInvoiceIntakeRequest $request, InvoiceIntake $invoiceIntake, InvoiceIntakeService $service, PurchaseRequestService $purchaseRequests): InvoiceIntakeResource
     {
+        if ($request->boolean('historical')) {
+            $intake = $service->confirmHistorical(
+                $invoiceIntake,
+                $request->validated('document_number'),
+                $request->validated('items'),
+                $request->user()->id,
+                $request->validated('historical_reason'),
+                $request->validated('career_id'),
+            );
+
+            return new InvoiceIntakeResource($intake->load(['items.product.cajon.location', 'annualBudget']));
+        }
+
         $purchaseId = $request->validated('purchase_id');
 
         if ($request->filled('purchase_request_code')) {

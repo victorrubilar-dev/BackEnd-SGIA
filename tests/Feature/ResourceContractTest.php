@@ -105,14 +105,14 @@ class ResourceContractTest extends TestCase
         $this->assertKeys(AnnualBudgetResource::class, $budget, explode(',', 'available_amount,career_id,consumed_amount,created_at,created_by,free_amount,id,initial_amount,reserved_amount,updated_at,updated_by,year'));
 
         $intake = InvoiceIntake::factory()->create(['annual_budget_id' => $budget->id]);
-        $this->assertKeys(InvoiceIntakeResource::class, $intake, explode(',', 'annual_budget_id,created_at,detected_career_id,document_number,has_file,id,linked,needs_budget,purchase_id,raw_ocr_payload,received_at,status,total_deducted,updated_at,user_id'));
+        $this->assertKeys(InvoiceIntakeResource::class, $intake, explode(',', 'annual_budget_id,created_at,detected_career_id,document_number,has_file,id,linked,needs_budget,purchase_id,raw_ocr_payload,is_historical,historical_reason,career_id,received_at,status,total_deducted,updated_at,user_id'));
 
         $this->assertKeys(BudgetSummaryResource::class, $budget, explode(',', 'available_amount,career_id,consumed_amount,execution_percent,free_amount,id,initial_amount,reserved_amount,year'));
         $movement = BudgetMovement::create(['annual_budget_id' => $budget->id, 'type' => BudgetMovement::TYPE_INITIAL, 'amount' => 1, 'user_id' => User::factory()->create()->id]);
         $this->assertKeys(BudgetMovementResource::class, $movement, explode(',', 'amount,annual_budget_id,created_at,id,invoice_intake_id,notes,purchase_id,type,user_id'));
 
         $item = InvoiceIntakeItem::create(['invoice_intake_id' => $intake->id, 'product_id' => Product::factory()->create()->id, 'quantity' => 1]);
-        $this->assertKeys(InvoiceIntakeItemResource::class, $item, explode(',', 'detected_name,id,invoice_intake_id,product_id,quantity,subtotal,unit_price'));
+        $this->assertKeys(InvoiceIntakeItemResource::class, $item, explode(',', 'add_to_stock,detected_name,id,invoice_intake_id,product_id,quantity,subtotal,unit_price'));
     }
 
     public function test_product_and_stock_alert_resources(): void
