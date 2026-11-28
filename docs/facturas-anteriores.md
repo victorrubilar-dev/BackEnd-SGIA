@@ -1,6 +1,6 @@
 # Facturas de compras anteriores y carrera detectada
 
-Estado: plan, sin implementar. Propuestas confirmadas por el usuario el 28-11-2026.
+Estado: fase 1 implementada; compra anterior sin implementar. Propuestas confirmadas por el usuario el 28-11-2026.
 
 ## Problema
 1. Toda factura sin orden de compra descuenta presupuesto del año actual: una factura antigua altera los montos de hoy.
@@ -34,7 +34,7 @@ Usuario (28-11-2026):
 Revisión de factura: selector con carrera detectada, casilla de compra anterior, motivo y «Sumar al inventario» por ítem. Listado: etiqueta «Compra anterior». La app móvil no cambia.
 
 ## Fases
-- [ ] 1. Carrera detectada visible en la revisión (web).
+- [x] 1. Carrera detectada visible en la revisión (web).
 - [ ] 2. Compra anterior en el backend: migración, servicio, anulación, Excel y pruebas.
 - [ ] 3. Compra anterior en la web.
 - [ ] 4. Manual de usuario y documentos.
