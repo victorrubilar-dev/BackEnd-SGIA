@@ -581,3 +581,7 @@ Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; aud
 
 - [x] Vista previa y carga con cruce de columnas y decisión por coincidencia.
 - [x] Asistente en Inventario (PAN-01 y DIR-01).
+
+## Cierre de brechas (`docs/cierre-trazabilidad.md`)
+
+- [ ] Etapas 1 a 6 en web y app.

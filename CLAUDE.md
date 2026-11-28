@@ -61,6 +61,7 @@ Los permisos se aplican en dos capas: middleware `role:...` en `routes/api.php` 
 - `docs/codigo-activo.md`: plan y contrato (implementado en backend y web) del campo opcional `products.codigo_activo`.
 - `docs/cotizaciones-lectura-comparacion.md`: plan y contrato (implementado) de lectura automática y comparación por ítem de cotizaciones.
 - `docs/carga-masiva-inventario.md`: plan y contrato (implementado) de la carga masiva de inventario desde Excel.
+- `docs/cierre-trazabilidad.md`: plan por etapas para cerrar las brechas de la matriz de trazabilidad.
 - `docs/facturas-anteriores.md`: plan y contrato (implementado) de facturas de compras anteriores sin descuento y de la carrera detectada en la revisión.
 - `docs/cuenta-movil.md`: plan y contrato (implementado) de «Cuenta» y cierre de sesión en la app móvil.
 - `docs/escaneo-factura-movil.md`: plan y contrato (implementado; falta probar la lectura con una factura real) de la foto de factura desde la app móvil para DIR-01.
