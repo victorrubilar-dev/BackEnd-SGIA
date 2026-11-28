@@ -562,3 +562,7 @@ Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; aud
 - [x] App móvil: DIR-01 puede ingresar y ve solo «Facturas».
 - [x] App móvil: tomar o elegir la foto, enviarla a `POST /api/invoice-intakes` y ver el borrador creado.
 - [ ] Verificado con una factura real en un teléfono.
+
+## Cuenta en la app móvil (`docs/cuenta-movil.md` del backend)
+
+- [ ] Hoja «Cuenta»: datos, cambio de contraseña, sesiones y cerrar sesión (docente y director).
