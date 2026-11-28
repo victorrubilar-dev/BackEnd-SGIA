@@ -10,7 +10,9 @@ Las planillas del pañol tienen columnas distintas entre sí y hoy los productos
 - Ante una coincidencia con un producto existente se decide al revisar.
 - Los archivos son planillas propias del pañol; los cargan pañolero y director.
 
-## Decisiones (propuesta, por confirmar)
+## Decisiones confirmadas (usuario, 28-11-2026)
+- El nombre de producto admite además paréntesis, comillas y otros signos comunes de planillas (`( ) " ' + # % & : ; _ ° º ª × * = [ ]`). Se siguen rechazando `<` y `>`.
+- Aún no hay planillas de ejemplo: se desarrolla con archivos ficticios.
 - Roles PAN-01 y DIR-01. Formatos `.xlsx` y `.csv` (no `.xls`). Máximo 1.000 filas, una hoja a elegir.
 - Pasos: archivo, cruce de columnas, vista previa, confirmación, resultado.
 - El navegador lee el archivo y envía las filas ya cruzadas; el backend valida todo. Así no depende de la extensión zip de PHP. La librería se elige en la fase 1.
@@ -38,7 +40,7 @@ Botón «Importar Excel» en Inventario y asistente de cuatro pasos.
 - [ ] 4. Prueba con planillas reales y manual de usuario.
 
 ## Riesgos
-- El nombre de producto hoy solo admite letras, números, espacios y `- . , /`: planillas con paréntesis o comillas fallarán. Falta decidir si se amplía la regla o se corrige en la planilla.
+- Sin planillas reales, el cruce de columnas queda por validar.
 - Una carga errónea no tiene «deshacer». Respaldar antes de la primera carga real.
 
 ## Fuera de alcance
