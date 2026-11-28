@@ -24,4 +24,4 @@
 ## Cotizaciones: lectura y comparación (`docs/cotizaciones-lectura-comparacion.md` del backend)
 
 - [x] Matriz de comparación por ítem y proveedor con botón «Elegir».
-- [ ] Subida múltiple con lectura automática y revisión.
+- [x] Subida múltiple con lectura automática y revisión.
