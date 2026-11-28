@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreInvoiceIntakeRequest extends FormRequest
 {
@@ -16,15 +18,17 @@ class StoreInvoiceIntakeRequest extends FormRequest
         return [
             'file' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg,webp', 'max:10240'],
             'annual_budget_id' => ['nullable', 'integer', 'exists:annual_budgets,id'],
-            'purchase_id' => ['nullable', 'integer', 'exists:purchases,id'],
+            'purchase_id' => ['nullable', Rule::prohibitedIf(fn () => $this->user()?->role === User::ROLE_WAREHOUSE), 'integer', 'exists:purchases,id'],
             // Atajo del flujo nuevo: liga la factura a la OC de la solicitud `SC-AAAA-NNNN`.
-            'purchase_request_code' => ['nullable', 'string', 'max:20'],
+            'purchase_request_code' => ['nullable', Rule::prohibitedIf(fn () => $this->user()?->role === User::ROLE_WAREHOUSE), 'string', 'max:20'],
         ];
     }
 
     public function messages(): array
     {
         return [
+            'purchase_id.prohibited' => 'El pañol sube la factura sin asociarla a una compra.',
+            'purchase_request_code.prohibited' => 'El pañol sube la factura sin asociarla a una solicitud.',
             'file.required' => 'El archivo de la factura es obligatorio.',
             'file.mimes' => 'El formato del archivo debe ser PDF, imagen (PNG, JPG, WEBP).',
             'file.max' => 'El archivo no puede exceder los 10MB.',

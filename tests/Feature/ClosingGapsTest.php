@@ -108,4 +108,20 @@ class ClosingGapsTest extends TestCase
         Sanctum::actingAs($this->user(User::ROLE_TEACHER));
         $this->post("/api/products/{$product->id}/photo", [], ['Accept' => 'application/json'])->assertForbidden();
     }
+
+    public function test_warehouse_uploads_invoice_draft_without_budget_and_cannot_confirm(): void
+    {
+        Storage::fake('local');
+        $file = UploadedFile::fake()->create('f.pdf', 10, 'application/pdf');
+        Sanctum::actingAs($this->user(User::ROLE_WAREHOUSE));
+
+        $response = $this->post('/api/invoice-intakes', ['file' => $file], ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('data.status', 'borrador')->assertJsonMissingPath('data.annual_budget');
+        $id = $response->json('data.id');
+
+        $this->getJson("/api/invoice-intakes/{$id}")->assertForbidden();
+        $this->postJson("/api/invoice-intakes/{$id}/confirm", [])->assertForbidden();
+        $this->post('/api/invoice-intakes', ['file' => $file, 'purchase_request_code' => 'SC-2026-0001'], ['Accept' => 'application/json'])
+            ->assertStatus(422);
+    }
 }

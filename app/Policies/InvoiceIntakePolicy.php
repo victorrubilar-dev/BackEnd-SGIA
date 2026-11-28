@@ -23,6 +23,11 @@ class InvoiceIntakePolicy
      */
     public function create(User $user, ?AnnualBudget $budget = null): bool
     {
+        // El pañol solo deja un borrador, sin elegir presupuesto.
+        if ($budget === null && $user->is_active && $user->hasRole([User::ROLE_WAREHOUSE])) {
+            return true;
+        }
+
         return $this->operatesOn($user);
     }
 

@@ -100,6 +100,16 @@ class InvoiceIntakeController extends Controller
         // Por código de solicitud la OC ya se validó (`con_oc`); su reserva puede estar liberada por una factura anulada.
         $intake = $service->createDraft($request->file('file'), $budget, $request->user()->id, $purchase, requireReservation: ! $request->filled('purchase_request_code'));
 
+        // El pañol no ve presupuestos: solo se le confirma lo leído.
+        if ($request->user()->role === User::ROLE_WAREHOUSE) {
+            return response()->json(['data' => [
+                'id' => $intake->id,
+                'status' => $intake->status,
+                'document_number' => $intake->document_number,
+                'items_count' => count($intake->raw_ocr_payload['items'] ?? []),
+            ]], 201);
+        }
+
         return (new InvoiceIntakeResource($intake->load(['items', 'purchase', 'annualBudget'])))->response()->setStatusCode(201);
     }
 

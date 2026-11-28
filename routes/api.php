@@ -134,9 +134,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::delete('/budgets/{annualBudget}', [AnnualBudgetController::class, 'destroy']);
     });
 
+    // PAN-01 puede subir una factura como borrador; revisar y confirmar sigue siendo de DIR-01 (REQ-04).
+    Route::middleware(['role:DIR-01,PAN-01', 'throttle:sensitive'])->post('/invoice-intakes', [InvoiceIntakeController::class, 'store']);
+
     // REQ-17: Ingreso de facturas con descuento de presupuesto (DIR-01)
     Route::middleware('role:DIR-01')->group(function () {
-        Route::post('/invoice-intakes', [InvoiceIntakeController::class, 'store'])->middleware('throttle:sensitive');
         Route::get('/invoice-intakes', [InvoiceIntakeController::class, 'index']);
         Route::get('/invoice-intakes/export', [InvoiceIntakeController::class, 'export']);
         Route::get('/invoice-intakes/{invoiceIntake}', [InvoiceIntakeController::class, 'show']);
