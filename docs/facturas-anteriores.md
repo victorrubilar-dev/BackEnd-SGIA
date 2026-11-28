@@ -1,6 +1,6 @@
 # Facturas de compras anteriores y carrera detectada
 
-Estado: fase 1 implementada; compra anterior sin implementar. Propuestas confirmadas por el usuario el 28-11-2026.
+Estado: implementado en backend y web; falta probarlo con facturas reales. Propuestas confirmadas por el usuario el 28-11-2026.
 
 ## Problema
 1. Toda factura sin orden de compra descuenta presupuesto del año actual: una factura antigua altera los montos de hoy.
@@ -33,11 +33,14 @@ Usuario (28-11-2026):
 ## Frontend (web)
 Revisión de factura: selector con carrera detectada, casilla de compra anterior, motivo y «Sumar al inventario» por ítem. Listado: etiqueta «Compra anterior». La app móvil no cambia.
 
+## Implementación
+Los ítems no suman al inventario salvo que se marquen. `total_deducted` queda en 0. Auditoría: `invoice_intake.historical`. El Excel de facturas suma el motivo.
+
 ## Fases
 - [x] 1. Carrera detectada visible en la revisión (web).
-- [ ] 2. Compra anterior en el backend: migración, servicio, anulación, Excel y pruebas.
-- [ ] 3. Compra anterior en la web.
-- [ ] 4. Manual de usuario y documentos.
+- [x] 2. Compra anterior en el backend: migración, servicio, anulación, Excel y pruebas.
+- [x] 3. Compra anterior en la web.
+- [x] 4. Manual de usuario y documentos.
 
 ## Riesgos
 La casilla permite ingresar productos sin presupuesto ni las 3 cotizaciones. Se mitiga con motivo obligatorio, auditoría y etiqueta visible; no lo impide.

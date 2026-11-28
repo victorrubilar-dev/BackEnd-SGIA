@@ -570,7 +570,7 @@ Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; aud
 ## Facturas de compras anteriores y carrera detectada (`docs/facturas-anteriores.md` del backend)
 
 - [x] Revisión web: selector de presupuesto visible con la carrera detectada.
-- [ ] Confirmar como compra anterior (sin presupuesto, motivo, stock por ítem) y anular.
+- [x] Confirmar como compra anterior (sin presupuesto, motivo, stock por ítem) y anular.
 
 ## Cotizaciones: lectura y comparación (`docs/cotizaciones-lectura-comparacion.md` del backend)
 

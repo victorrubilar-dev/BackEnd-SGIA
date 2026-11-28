@@ -108,4 +108,4 @@ La OC se emite **fuera del sistema** y se sube ligada al código de la solicitud
 ## Facturas de compras anteriores y carrera detectada (`docs/facturas-anteriores.md` del backend)
 
 - [x] Revisión web: selector de presupuesto visible con la carrera detectada.
-- [ ] Confirmar como compra anterior (sin presupuesto, motivo, stock por ítem) y anular.
+- [x] Confirmar como compra anterior (sin presupuesto, motivo, stock por ítem) y anular.

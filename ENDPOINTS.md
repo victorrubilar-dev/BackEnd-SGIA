@@ -559,7 +559,6 @@ Todos responden un `.xlsx` (`Content-Disposition: attachment; filename="<prefijo
 
 | Método | Endpoint Planificado | Roles Previstos | Descripción | Ver |
 |---|---|---|---|---|
-| `POST` | `/api/invoice-intakes/{id}/confirm` (`historical`, `add_to_stock`) | `DIR-01` | Parámetros nuevos para facturas de compras anteriores: sin presupuesto, stock por ítem. | `docs/facturas-anteriores.md` |
 | `GET` / `PUT` | `/api/equipment/{id}/specs` | Todos / `DIR-01` | Especificaciones técnicas, manual, fecha de compra y vida útil. | REQ-12 |
 | `GET` | `/api/products?storeroom_id={id}` | Todos (`auth`) | Parámetro nuevo del listado: cada producto suma `available_in_storeroom` (unidades `disponible` del pañol en equipos y maquetas; `quantity` en insumos). No excluye productos; sin el parámetro, la respuesta no cambia. `422` si `storeroom_id` no es válido. | `docs/disponibilidad-por-panol.md` |
 | `GET` | `/api/<recurso>/export?preview=1` | Los de cada export | Vista previa en JSON de las mismas hojas (cabeceras, tipos, 20 filas, total, totales, Info). No se audita. | `docs/centro-reportes.md` |
@@ -588,3 +587,9 @@ Fuente de verdad: `php artisan route:list --path=api` (214 rutas, contando las v
 |---|---|---|---|
 | `POST` | `/api/purchase-requests/{id}/quotations/scan` | `DIR-01` | `file` (multipart). Devuelve `supplier_id`, `total`, `received_at`, `items[]` y `warnings[]`; no guarda. 10 por minuto. |
 | `POST` | `/api/purchase-requests/{id}/quotations` | `DIR-01` | Cambio: `items` admite de 1 a N precios; lo no cotizado queda fuera de la orden de compra. |
+
+## Compra anterior (implementado, `docs/facturas-anteriores.md`)
+
+| Método | Endpoint | Roles | Descripción |
+|---|---|---|---|
+| `POST` | `/api/invoice-intakes/{id}/confirm` | `DIR-01` | Con `historical=true` exige `historical_reason`, rechaza presupuesto y orden, y solo suma al inventario los ítems con `add_to_stock`. |
