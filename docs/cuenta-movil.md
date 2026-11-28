@@ -1,6 +1,6 @@
 # Cuenta y cierre de sesión en la app móvil
 
-Estado: plan, sin implementar.
+Estado: implementado y probado en navegador; falta probarlo en un teléfono.
 
 ## Problema
 En la app solo se puede cerrar sesión desde «Mis préstamos» (docente) o «Facturas» (director) y no hay cómo gestionar la cuenta.
@@ -14,8 +14,9 @@ En la app solo se puede cerrar sesión desde «Mis préstamos» (docente) o «Fa
 Sin cambios de API: `GET /api/me`, `PUT /api/password` (revoca las demás sesiones), `GET /api/tokens`, `POST /api/tokens/revoke-others`, `POST /api/logout`.
 
 ## Fases
-- [ ] App: botón, hoja de cuenta, formulario de contraseña y sesiones.
-- [ ] Verificado en navegador y en teléfono.
+- [x] App: botón, hoja de cuenta, formulario de contraseña y sesiones.
+- [x] Verificado en navegador (docente y director; contraseña errónea y cierre de sesión). No se probó un cambio real de contraseña ni cerrar las demás sesiones.
+- [ ] Verificado en teléfono.
 
 ## Fuera de alcance
 Editar nombre o correo, foto de perfil, recuperar contraseña olvidada y apariencia.
