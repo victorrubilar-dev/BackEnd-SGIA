@@ -574,7 +574,7 @@ Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; aud
 
 ## Cotizaciones: lectura y comparación (`docs/cotizaciones-lectura-comparacion.md` del backend)
 
-- [ ] Matriz de comparación por ítem y proveedor con botón «Elegir».
+- [x] Matriz de comparación por ítem y proveedor con botón «Elegir».
 - [ ] Subida múltiple con lectura automática y revisión.
 
 ## Carga masiva de inventario (`docs/carga-masiva-inventario.md` del backend)

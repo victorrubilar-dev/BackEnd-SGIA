@@ -88,7 +88,7 @@ class PurchaseRequestQuotationTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('file');
 
         $payload = $this->quotationPayload($request, $supplier, 0);
-        array_pop($payload['items']);
+        $payload['items'] = [];
         $this->postMultipart("/api/purchase-requests/{$request->id}/quotations", $payload)
             ->assertStatus(422)->assertJsonValidationErrors(['total', 'items']);
 
@@ -96,6 +96,28 @@ class PurchaseRequestQuotationTest extends TestCase
         $this->postMultipart("/api/purchase-requests/{$request->id}/quotations", $this->quotationPayload($request, $supplier, 2000))
             ->assertStatus(422)->assertJsonValidationErrors('supplier_id');
         $this->assertSame(1, $request->quotations()->count());
+    }
+
+    public function test_supplier_may_leave_items_unquoted_and_order_includes_only_quoted_ones(): void
+    {
+        Storage::fake('local');
+        [$request, $suppliers] = $this->sentRequest(3);
+        [$a, $b, $c] = $suppliers->values()->all();
+
+        $payload = $this->quotationPayload($request, $a, 1000);
+        array_pop($payload['items']);
+        $partial = $this->postMultipart("/api/purchase-requests/{$request->id}/quotations", $payload)
+            ->assertCreated()->assertJsonCount(1, 'quotation.items');
+        $this->uploadQuotation($request, $b, 2000);
+        $this->uploadQuotation($request, $c, 3000);
+
+        $this->postJson("/api/purchase-requests/{$request->id}/select-quotation", ['quotation_id' => $partial->json('quotation.id')])->assertOk();
+        $this->postMultipart("/api/purchase-requests/{$request->id}/order", [
+            'order_number' => 'OC-1',
+            'file' => File::fake()->create('oc.pdf', 20, 'application/pdf'),
+        ])->assertCreated();
+
+        $this->assertSame(1, $request->fresh()->purchase->items()->count());
     }
 
     public function test_cannot_upload_before_sending(): void

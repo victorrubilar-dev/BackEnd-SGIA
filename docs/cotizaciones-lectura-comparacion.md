@@ -1,6 +1,6 @@
 # Cotizaciones recibidas: subida con lectura automática y comparación
 
-Estado: plan, sin implementar.
+Estado: fase 1 implementada; lectura automática sin implementar.
 
 ## Problema
 Las cotizaciones llegan al correo. Hoy se suben de a una y se digitan el proveedor, cada precio y el total; la comparación muestra solo totales.
@@ -31,7 +31,7 @@ Subida manual por solicitud (`POST /api/purchase-requests/{id}/quotations`), mí
 Diálogo de subida múltiple con revisión por archivo y matriz de comparación en el detalle de la solicitud.
 
 ## Fases
-- [ ] 1. Matriz de comparación con los datos que ya existen.
+- [x] 1. Matriz de comparación con los datos que ya existen.
 - [ ] 2. Lectura en el backend, con pruebas sobre cotizaciones de ejemplo.
 - [ ] 3. Subida múltiple y revisión en la web.
 - [ ] 4. Prueba con cotizaciones reales y manual de usuario.

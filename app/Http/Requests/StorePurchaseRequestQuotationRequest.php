@@ -24,8 +24,8 @@ class StorePurchaseRequestQuotationRequest extends FormRequest
             'file' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg,webp,doc,docx,xls,xlsx', 'max:10240'],
             'total' => ['required', 'numeric', 'gt:0', 'max:9999999999'],
             'received_at' => ['nullable', 'date'],
-            // Precio de cada ítem de la solicitud (lo usa la OC): uno por ítem, sin faltantes.
-            'items' => ['required', 'array', "size:{$itemCount}"],
+            // Precio de los ítems que el proveedor cotizó (lo usa la OC). Los que falten se marcan como «Falla».
+            'items' => ['required', 'array', 'min:1', "max:{$itemCount}"],
             'items.*.purchase_request_item_id' => ['required', 'integer', 'distinct', Rule::exists('purchase_request_items', 'id')->where('purchase_request_id', $request->id)],
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
         ];
@@ -41,8 +41,9 @@ class StorePurchaseRequestQuotationRequest extends FormRequest
             'file.max' => 'El archivo no puede exceder los 10MB.',
             'total.required' => 'Indica el total de la cotización.',
             'total.gt' => 'El total de la cotización debe ser mayor que 0.',
-            'items.required' => 'Indica el precio unitario de cada producto de la solicitud.',
-            'items.size' => 'Indica el precio unitario de cada producto de la solicitud (uno por producto).',
+            'items.required' => 'Indica el precio de al menos un producto de la solicitud.',
+            'items.min' => 'Indica el precio de al menos un producto de la solicitud.',
+            'items.max' => 'Hay más precios que productos en la solicitud.',
             'items.*.purchase_request_item_id.required' => 'Cada precio debe indicar el ítem de la solicitud.',
             'items.*.purchase_request_item_id.distinct' => 'El ítem está repetido.',
             'items.*.purchase_request_item_id.exists' => 'El ítem no pertenece a esta solicitud.',

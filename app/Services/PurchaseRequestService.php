@@ -313,11 +313,16 @@ class PurchaseRequestService
 
                 foreach ($locked->items()->with('product:id,name')->get() as $item) {
                     /** @var PurchaseRequestItem $item */
+                    // Lo que el proveedor elegido no cotizó queda fuera de su orden de compra.
+                    if (! $prices->has($item->id)) {
+                        continue;
+                    }
+
                     $purchase->items()->create([
                         'product_id' => $item->product_id,
                         'name' => $item->product->name,
                         'quantity' => $item->quantity,
-                        'unit_price' => $prices[$item->id] ?? null,
+                        'unit_price' => $prices[$item->id],
                     ]);
                 }
 
