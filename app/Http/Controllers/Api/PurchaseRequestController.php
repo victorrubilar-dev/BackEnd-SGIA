@@ -21,6 +21,7 @@ use App\Reports\PurchaseRequestsReport;
 use App\Reports\ReportExporter;
 use App\Services\PurchaseRequestService;
 use App\Services\PurchaseRequestStateMachine;
+use App\Services\QuotationReader;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -154,6 +155,18 @@ class PurchaseRequestController extends Controller
             'quotation' => new PurchaseRequestQuotationResource($quotation->load(['supplier', 'items'])),
             'purchase_request' => $this->detail($purchaseRequest),
         ], 201);
+    }
+
+    /** Lee una cotización y propone sus datos; no guarda nada. */
+    public function scanQuotation(Request $httpRequest, PurchaseRequest $purchaseRequest, QuotationReader $reader): JsonResponse
+    {
+        Gate::authorize('manage', $purchaseRequest);
+        $httpRequest->validate(
+            ['file' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg,webp,doc,docx,xls,xlsx', 'max:10240']],
+            ['file.required' => 'El archivo de la cotización es obligatorio.', 'file.max' => 'El archivo no puede exceder los 10MB.'],
+        );
+
+        return response()->json($reader->scan($purchaseRequest, $httpRequest->file('file')));
     }
 
     public function quotationFile(PurchaseRequest $purchaseRequest, PurchaseRequestQuotation $quotation): StreamedResponse

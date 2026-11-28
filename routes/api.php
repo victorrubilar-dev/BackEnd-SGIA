@@ -172,6 +172,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/purchase-requests/{purchaseRequest}/approve', [PurchaseRequestController::class, 'approve']);
         Route::post('/purchase-requests/{purchaseRequest}/send', [PurchaseRequestController::class, 'send'])->middleware('throttle:sensitive');
         Route::post('/purchase-requests/{purchaseRequest}/resend', [PurchaseRequestController::class, 'resend'])->middleware('throttle:sensitive');
+        Route::post('/purchase-requests/{purchaseRequest}/quotations/scan', [PurchaseRequestController::class, 'scanQuotation'])->middleware('throttle:sensitive');
         Route::post('/purchase-requests/{purchaseRequest}/quotations', [PurchaseRequestController::class, 'storeQuotation']);
         Route::delete('/purchase-requests/{purchaseRequest}/quotations/{quotation}', [PurchaseRequestController::class, 'destroyQuotation'])->scopeBindings();
         Route::post('/purchase-requests/{purchaseRequest}/select-quotation', [PurchaseRequestController::class, 'selectQuotation']);
