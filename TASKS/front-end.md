@@ -559,6 +559,6 @@ Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; aud
 
 ## Foto de factura desde la app móvil (`docs/escaneo-factura-movil.md` del backend)
 
-- [ ] App móvil: DIR-01 puede ingresar y ve solo «Facturas».
-- [ ] App móvil: tomar o elegir la foto, enviarla a `POST /api/invoice-intakes` y ver el borrador creado.
+- [x] App móvil: DIR-01 puede ingresar y ve solo «Facturas».
+- [x] App móvil: tomar o elegir la foto, enviarla a `POST /api/invoice-intakes` y ver el borrador creado.
 - [ ] Verificado con una factura real en un teléfono.

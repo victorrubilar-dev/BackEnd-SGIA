@@ -1,6 +1,6 @@
 # Foto de factura desde la app móvil
 
-Estado: plan, sin implementar.
+Estado: implementado en la app y probado en navegador; falta probarlo en un teléfono.
 
 ## Problema
 El informe (REQ-03 y sección 4.1.2) dice que la cámara del teléfono se usa para leer facturas. Hoy la factura solo se sube desde la web y la app es solo para docentes.
@@ -25,9 +25,13 @@ Sin cambios en la API:
 - La precisión con fotos de teléfono no está medida.
 
 ## Fases
-- [ ] Documentación.
-- [ ] App: acceso DIR-01, pantalla «Facturas» (cámara, galería, vista previa, envío, resultado y borradores).
-- [ ] Verificación en navegador y en teléfono.
+- [x] Documentación.
+- [x] App: acceso DIR-01, pantalla «Facturas» (cámara, galería, vista previa, envío, resultado y borradores).
+- [x] Verificación en navegador (28-11-2026): envío desde galería, borrador abierto en la web, acceso por rol.
+- [ ] Verificación en teléfono con cámara y una factura real.
+
+## Nota de implementación
+`(app)/_layout.tsx` decide por rol: DIR-01 ve `InvoicesScreen` sin montar las rutas del docente (un grupo de rutas aparte dejaba `/` sin resolver).
 
 ## Fuera de alcance
 Revisar o confirmar en la app, elegir presupuesto o compra desde la app, lectura de códigos de barras, notificaciones al director y cambios de backend.
