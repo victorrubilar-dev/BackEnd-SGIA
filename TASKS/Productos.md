@@ -20,7 +20,7 @@
 - [x] Seeder con ubicaciones y cajones precargados para pruebas.
 
 #### Código de activo (plan en `docs/codigo-activo.md`)
-- [ ] Campo opcional `codigo_activo` en alta, edición, respuesta, búsqueda y Excel de productos.
+- [x] Campo opcional `codigo_activo` en alta, edición, respuesta, búsqueda y Excel de productos (`ProductAssetCodeTest`).
 
 #### Códigos de ubicación (plan en `docs/codigos-ubicacion.md`; Fase 1 backend hecha, tests en `LocationCodeTest`)
 - [x] Código corto de sala `locations.code` (`[A-Z0-9]{2,10}`, único), sugerido desde el nombre y no editable una vez creado.

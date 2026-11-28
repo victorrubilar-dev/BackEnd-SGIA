@@ -14,13 +14,15 @@ class StoreProductRequest extends FormRequest
     }
 
     /**
-     * `master_code` se guarda como en Oracle: sin espacios y en mayúsculas; vacío pasa a `null`.
+     * `master_code` y `codigo_activo` se guardan sin espacios en los extremos y en mayúsculas; vacío pasa a `null`.
      */
     protected function prepareForValidation(): void
     {
-        if ($this->has('master_code') && is_string($this->input('master_code'))) {
-            $code = mb_strtoupper(trim($this->input('master_code')));
-            $this->merge(['master_code' => $code === '' ? null : $code]);
+        foreach (['master_code', 'codigo_activo'] as $field) {
+            if (is_string($this->input($field))) {
+                $code = mb_strtoupper(trim($this->input($field)));
+                $this->merge([$field => $code === '' ? null : $code]);
+            }
         }
     }
 
@@ -49,6 +51,7 @@ class StoreProductRequest extends FormRequest
             'area' => ['nullable', 'string', 'max:255'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'master_code' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('products', 'master_code')],
+            'codigo_activo' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/'],
             'oracle_category_id' => ['sometimes', 'nullable', 'integer', 'exists:oracle_categories,id'],
             'career_id' => [Rule::requiredIf(fn () => $this->needsGeneratedCode()), 'nullable', 'integer', Rule::exists('careers', 'id')->whereNotNull('code')],
             'maintenance_priority' => ['sometimes', 'string', Rule::in(Product::MAINTENANCE_PRIORITIES)],
@@ -83,6 +86,8 @@ class StoreProductRequest extends FormRequest
             'master_code.max' => 'El código maestro no puede superar los 30 caracteres.',
             'master_code.regex' => 'El código maestro solo admite letras, números, punto, guion y guion bajo.',
             'master_code.unique' => 'El código maestro ya está asignado a otro producto.',
+            'codigo_activo.max' => 'El código de activo no puede superar los 30 caracteres.',
+            'codigo_activo.regex' => 'El código de activo solo admite letras, números, punto, guion y guion bajo.',
             'oracle_category_id.exists' => 'La descripción de categoría seleccionada no existe.',
             'career_id.required' => 'La carrera es obligatoria para generar el código de barras.',
             'units.max' => 'No puedes indicar más series que la cantidad de unidades.',

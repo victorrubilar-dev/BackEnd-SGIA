@@ -19,7 +19,7 @@ El producto no tiene dónde registrar su código de activo.
 - El Excel de productos suma la columna «Código de activo».
 
 ## Fases
-- [ ] Backend: migración, modelo, requests, resource, búsqueda, Excel y tests.
+- [x] Backend: migración, modelo, requests, resource, búsqueda, Excel y tests (`ProductAssetCodeTest`).
 - [ ] Web: tipos, api-client, formulario, alta rápida desde factura y ficha.
 
 ## Fuera de alcance

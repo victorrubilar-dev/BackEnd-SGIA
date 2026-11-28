@@ -29,6 +29,7 @@ class ProductService
                 $q->where('name', 'ilike', $search)
                     ->orWhere('barcode', 'ilike', $search)
                     ->orWhere('master_code', 'ilike', $search)
+                    ->orWhere('codigo_activo', 'ilike', $search)
                     ->orWhere('description', 'ilike', $search);
             });
         }

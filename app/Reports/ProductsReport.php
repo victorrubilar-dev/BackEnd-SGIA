@@ -81,7 +81,7 @@ final class ProductsReport implements Report
         return [
             (new ReportSheet(
                 'Productos',
-                ['Código', 'Nombre', 'Tipo', 'Categoría', 'Carrera', 'Área', 'Sala', 'Cajón', 'Stock', 'Stock mínimo', 'En reparación', 'De baja', 'Stock crítico', 'Activo', 'Proveedor', 'Precio referencia', 'Código maestro', 'Creado'],
+                ['Código', 'Nombre', 'Tipo', 'Categoría', 'Carrera', 'Área', 'Sala', 'Cajón', 'Stock', 'Stock mínimo', 'En reparación', 'De baja', 'Stock crítico', 'Activo', 'Proveedor', 'Precio referencia', 'Código maestro', 'Código de activo', 'Creado'],
                 $query()->with(['category', 'career', 'supplier', 'cajon.location', 'location'])->orderBy('name')->orderBy('id'),
                 fn (Product $p): array => [
                     $p->barcode,
@@ -101,10 +101,11 @@ final class ProductsReport implements Report
                     $p->supplier?->name,
                     $p->reference_price,
                     $p->master_code,
+                    $p->codigo_activo,
                     $p->created_at,
                 ],
-                [8 => XlsxWriter::INTEGER, 9 => XlsxWriter::INTEGER, 10 => XlsxWriter::INTEGER, 11 => XlsxWriter::INTEGER, 15 => XlsxWriter::MONEY, 17 => XlsxWriter::DATE],
-                [18, 40, 10, 22, 30, 16, 26, 16, 9, 12, 13, 9, 13, 8, 28, 16, 16, 12],
+                [8 => XlsxWriter::INTEGER, 9 => XlsxWriter::INTEGER, 10 => XlsxWriter::INTEGER, 11 => XlsxWriter::INTEGER, 15 => XlsxWriter::MONEY, 18 => XlsxWriter::DATE],
+                [18, 40, 10, 22, 30, 16, 26, 16, 9, 12, 13, 9, 13, 8, 28, 16, 16, 18, 12],
             ))->summarized([], null, ['Stock']),
             new ReportSheet(
                 'Unidades',

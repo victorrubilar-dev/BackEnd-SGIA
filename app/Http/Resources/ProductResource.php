@@ -41,6 +41,7 @@ class ProductResource extends JsonResource
             'area' => $this->area,
             'category_id' => $this->category_id,
             'master_code' => $this->master_code,
+            'codigo_activo' => $this->codigo_activo,
             'oracle_category_id' => $this->oracle_category_id,
             'oracle_category' => new OracleCategoryResource($this->whenLoaded('oracleCategory')),
             'career_id' => $this->career_id,
