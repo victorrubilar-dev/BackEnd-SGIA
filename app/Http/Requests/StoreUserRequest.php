@@ -29,9 +29,9 @@ class StoreUserRequest extends FormRequest
             ],
             'password_confirmation' => ['required', 'string'],
             'is_active' => ['sometimes', 'boolean'],
-            'storeroom_id' => ['nullable', 'integer', 'exists:storerooms,id'],
+            'storeroom_id' => ['nullable', 'integer', Rule::exists('storerooms', 'id')->where('is_active', true)],
             'career_ids' => ['sometimes', 'array'],
-            'career_ids.*' => ['integer', 'distinct', 'exists:careers,id'],
+            'career_ids.*' => ['integer', 'distinct', Rule::exists('careers', 'id')->where('is_active', true)],
         ];
     }
 

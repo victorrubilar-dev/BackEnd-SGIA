@@ -92,14 +92,16 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/careers', [CareerController::class, 'index']);
         Route::get('/careers/{career}', [CareerController::class, 'show']);
     });
+    // Catálogo para el alta de productos (`category_id`); AD-01 lo administra.
+    Route::middleware('role:AD-01,DIR-01,PAN-01')->get('/categories', [CategoryController::class, 'index']);
     Route::middleware('role:DIR-01,PAN-01')->group(function () {
-        // Catálogo para el alta de productos (`category_id`).
-        Route::get('/categories', [CategoryController::class, 'index']);
         // Descripción de categoría del maestro de Oracle (`oracle_category_id`): se puede agregar una nueva.
         Route::get('/oracle-categories', [OracleCategoryController::class, 'index']);
         Route::post('/oracle-categories', [OracleCategoryController::class, 'store']);
     });
     Route::middleware('role:AD-01')->group(function () {
+        Route::post('/categories', [CategoryController::class, 'store']);
+        Route::patch('/categories/{category}', [CategoryController::class, 'update']);
         Route::post('/careers', [CareerController::class, 'store']);
         Route::patch('/careers/{career}', [CareerController::class, 'update']);
         Route::delete('/careers/{career}', [CareerController::class, 'destroy']);

@@ -15,6 +15,7 @@ class CategoryResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'is_active' => (bool) $this->resource->is_active,
             'description' => $this->description,
         ];
     }

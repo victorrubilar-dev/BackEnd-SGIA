@@ -6,6 +6,7 @@ use App\Models\Loan;
 use App\Models\Location;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Solicitud remota de préstamo del profesor (PRO-01). El profesor es siempre el usuario
@@ -62,13 +63,13 @@ class StoreLoanRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'career_id' => ['required', 'integer', 'exists:careers,id'],
+            'career_id' => ['required', 'integer', Rule::exists('careers', 'id')->where('is_active', true)],
             'subject' => ['required', 'string', 'max:255'],
             'loan_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'due_date' => ['nullable', 'date', 'after_or_equal:loan_date'],
             'start_time' => [$legacy ? 'nullable' : 'required', 'date_format:H:i'],
             'end_time' => [$legacy ? 'nullable' : 'required', 'date_format:H:i', 'after:start_time'],
-            'storeroom_id' => [$legacy ? 'nullable' : 'required', 'integer', 'exists:storerooms,id'],
+            'storeroom_id' => [$legacy ? 'nullable' : 'required', 'integer', Rule::exists('storerooms', 'id')->where('is_active', true)],
             'location_id' => [$legacy ? 'nullable' : 'required', 'integer', 'exists:locations,id', $this->laboratoryRule()],
             'room' => [$legacy ? 'required' : 'nullable', 'string', 'max:100'],
             'time_block' => ['nullable', 'string', 'max:50'],

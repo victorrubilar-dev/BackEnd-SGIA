@@ -6,11 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreCareerRequest;
 use App\Http\Requests\UpdateCareerRequest;
 use App\Http\Resources\CareerResource;
+use App\Models\AnnualBudget;
 use App\Models\Career;
+use App\Models\Loan;
+use App\Models\Product;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class CareerController extends Controller
 {
@@ -21,7 +25,8 @@ class CareerController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Career::query();
+        // Las dadas de baja solo aparecen si se piden (pantalla de catálogos).
+        $query = Career::query()->when(! $request->boolean('include_inactive'), fn ($q) => $q->where('is_active', true));
 
         if ($request->filled('level')) {
             $query->where('level', $request->string('level'));
@@ -68,10 +73,19 @@ class CareerController extends Controller
     }
 
     /**
-     * Remove the specified career. Users keep their `area` text.
+     * Solo se elimina una carrera sin historial; con historial se desactiva (`is_active`).
      */
-    public function destroy(Career $career): Response
+    public function destroy(Career $career): Response|JsonResponse
     {
+        $used = Product::where('career_id', $career->id)->exists()
+            || AnnualBudget::where('career_id', $career->id)->exists()
+            || Loan::where('career_id', $career->id)->exists()
+            || DB::table('career_user')->where('career_id', $career->id)->exists();
+
+        if ($used) {
+            return $this->unprocessable('La carrera tiene historial: desactívala en lugar de eliminarla.', 'career');
+        }
+
         $career->delete();
 
         return response()->noContent();

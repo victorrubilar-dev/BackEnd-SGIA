@@ -17,6 +17,7 @@ class CareerResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'is_active' => (bool) $this->resource->is_active,
             'code' => $this->code,
             'level' => $this->level,
             'level_label' => $this->levelLabel(),

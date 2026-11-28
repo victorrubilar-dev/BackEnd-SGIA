@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Loan;
 use App\Rules\ChileanRut;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreLoanCheckoutRequest extends FormRequest
 {
@@ -44,9 +45,9 @@ class StoreLoanCheckoutRequest extends FormRequest
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.unit_ids' => ['sometimes', 'array', 'min:1'],
             'items.*.unit_ids.*' => ['integer', 'distinct', 'exists:equipment_units,id'],
-            'storeroom_id' => ['nullable', 'integer', 'exists:storerooms,id'],
+            'storeroom_id' => ['nullable', 'integer', Rule::exists('storerooms', 'id')->where('is_active', true)],
             'subject' => ['required', 'string', 'max:100'],
-            'career_id' => ['required', 'integer', 'exists:careers,id'],
+            'career_id' => ['required', 'integer', Rule::exists('careers', 'id')->where('is_active', true)],
             'room' => ['required', 'string', 'max:100'],
             'loan_date' => ['required', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:loan_date'],

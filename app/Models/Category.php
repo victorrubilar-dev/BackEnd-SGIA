@@ -11,7 +11,10 @@ class Category extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'description', 'created_by', 'updated_by'];
+    /** @var array<string, mixed> */
+    protected $attributes = ['is_active' => true];
+
+    protected $fillable = ['is_active', 'name', 'description', 'created_by', 'updated_by'];
 
     /** @return HasMany<Product, $this> */
     public function products(): HasMany
@@ -29,5 +32,10 @@ class Category extends Model
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
     }
 }

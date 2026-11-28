@@ -393,8 +393,8 @@ class ProductImportService
         };
 
         return [
-            'category' => $build(Category::all(), ['name']),
-            'career' => $build(Career::all(), ['name', 'code']),
+            'category' => $build(Category::where('is_active', true)->get(), ['name']),
+            'career' => $build(Career::where('is_active', true)->get(), ['name', 'code']),
             'supplier' => $build(Supplier::all(), ['name']),
             'location' => $build(Location::all(), ['nombre', 'sala']),
         ];

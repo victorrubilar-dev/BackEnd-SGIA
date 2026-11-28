@@ -17,6 +17,7 @@ class UpdateCareerRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'is_active' => ['sometimes', 'boolean'],
             'name' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('careers', 'name')->ignore($this->route('career'))],
             'code' => ['sometimes', 'nullable', 'string', Rule::in(Career::CODES), Rule::unique('careers', 'code')->ignore($this->route('career'))],
             'level' => ['sometimes', 'required', 'string', Rule::in(array_keys(Career::LEVELS))],

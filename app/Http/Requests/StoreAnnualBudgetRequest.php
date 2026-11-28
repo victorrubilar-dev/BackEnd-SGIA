@@ -16,7 +16,7 @@ class StoreAnnualBudgetRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'career_id' => ['required', 'integer', 'exists:careers,id'],
+            'career_id' => ['required', 'integer', Rule::exists('careers', 'id')->where('is_active', true)],
             'year' => [
                 'required', 'integer', 'between:2000,2100',
                 Rule::unique('annual_budgets', 'year')->where('career_id', $this->input('career_id')),

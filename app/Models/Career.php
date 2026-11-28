@@ -27,7 +27,10 @@ class Career extends Model
     /** Códigos válidos: segmento CARRERA de los códigos de barra. */
     public const CODES = ['ISD', 'II', 'IC', 'AP'];
 
-    protected $fillable = [
+    /** @var array<string, mixed> */
+    protected $attributes = ['is_active' => true];
+
+    protected $fillable = ['is_active',
         'name',
         'code',
         'level',
@@ -55,5 +58,10 @@ class Career extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withTimestamps();
+    }
+
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
     }
 }

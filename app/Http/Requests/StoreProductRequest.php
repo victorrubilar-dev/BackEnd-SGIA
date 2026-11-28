@@ -44,14 +44,14 @@ class StoreProductRequest extends FormRequest
             'cajon' => ['sometimes', 'nullable', 'string', 'max:50'],
             'descripcion' => ['sometimes', 'nullable', 'string', 'max:255'],
             'area' => ['nullable', 'string', 'max:255'],
-            'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'category_id' => ['required', 'integer', Rule::exists('categories', 'id')->where('is_active', true)],
             'master_code' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('products', 'master_code')],
             // Solo los insumos lo llevan en el producto; equipos y maquetas, en cada unidad.
             'codigo_activo' => [...$this->assetCodeRules(), Rule::prohibitedIf(
                 fn () => $this->input('type', Product::TYPE_EQUIPMENT) !== Product::TYPE_SUPPLY && $this->filled('codigo_activo')
             )],
             'oracle_category_id' => ['sometimes', 'nullable', 'integer', 'exists:oracle_categories,id'],
-            'career_id' => [Rule::requiredIf(fn () => $this->needsGeneratedCode()), 'nullable', 'integer', Rule::exists('careers', 'id')->whereNotNull('code')],
+            'career_id' => [Rule::requiredIf(fn () => $this->needsGeneratedCode()), 'nullable', 'integer', Rule::exists('careers', 'id')->whereNotNull('code')->where('is_active', true)],
             'maintenance_priority' => ['sometimes', 'string', Rule::in(Product::MAINTENANCE_PRIORITIES)],
             'requires_calibration' => ['sometimes', 'boolean'],
             'maintenance_frequency_months' => ['nullable', 'integer', 'min:1', 'max:240'],

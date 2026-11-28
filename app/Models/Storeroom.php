@@ -15,7 +15,10 @@ class Storeroom extends Model
 
     public const DEFAULT_CODE = 'PAN-TEMUCO';
 
-    protected $fillable = ['name', 'code', 'general_location', 'created_by', 'updated_by'];
+    /** @var array<string, mixed> */
+    protected $attributes = ['is_active' => true];
+
+    protected $fillable = ['is_active', 'name', 'code', 'general_location', 'created_by', 'updated_by'];
 
     public static function default(): self
     {
@@ -41,5 +44,10 @@ class Storeroom extends Model
     public function loans(): HasMany
     {
         return $this->hasMany(Loan::class);
+    }
+
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
     }
 }

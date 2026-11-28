@@ -53,4 +53,22 @@ class ClosingGapsTest extends TestCase
         Notification::assertSentTo($mine, NewLoanRequestNotification::class);
         Notification::assertNotSentTo($other, NewLoanRequestNotification::class);
     }
+
+    public function test_catalogs_are_deactivated_and_hidden_for_new_records(): void
+    {
+        Sanctum::actingAs($this->user(User::ROLE_ADMIN));
+
+        $id = $this->postJson('/api/categories', ['name' => 'Categoría de baja E2E'])->assertCreated()->json('data.id');
+        $this->patchJson("/api/categories/{$id}", ['is_active' => false])->assertOk()->assertJsonPath('data.is_active', false);
+
+        $listed = fn (string $query) => collect($this->getJson("/api/categories?search=baja E2E{$query}")->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertSame([], $listed(''));
+        $this->assertSame([$id], $listed('&include_inactive=1'));
+
+        $this->patchJson('/api/storerooms/'.Storeroom::default()->id, ['is_active' => false])->assertStatus(422);
+
+        Sanctum::actingAs($this->user(User::ROLE_WAREHOUSE));
+        $this->postJson('/api/products', ['name' => 'X', 'quantity' => 1, 'category_id' => $id])->assertStatus(422)->assertJsonValidationErrors('category_id');
+        $this->postJson('/api/categories', ['name' => 'No'])->assertForbidden();
+    }
 }

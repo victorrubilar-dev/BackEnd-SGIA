@@ -22,7 +22,8 @@ class StoreroomController extends Controller
     {
         Gate::authorize('viewAny', Storeroom::class);
 
-        $query = Storeroom::withCount(['locations', 'users']);
+        $query = Storeroom::withCount(['locations', 'users'])
+            ->when(! $request->boolean('include_inactive'), fn ($q) => $q->where('is_active', true));
 
         if ($request->filled('search')) {
             $search = '%'.$request->string('search').'%';
