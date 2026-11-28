@@ -59,7 +59,7 @@ Los permisos se aplican en dos capas: middleware `role:...` en `routes/api.php` 
 - `ENDPOINTS.md`: catálogo de endpoints. Actualizarlo en el mismo cambio que modifique una ruta.
 - `TASKS/`: requisitos (REQ-xx) por módulo con checkboxes; `TASKS/README.md` tiene el índice FU → archivo y la regla: marcar `[x]` solo si está hecho **y** tiene test.
 - `docs/codigo-activo.md`: plan y contrato (implementado en backend y web) del campo opcional `products.codigo_activo`.
-- `docs/codigos-unidad.md`: plan (sin implementar) de los códigos de unidad con sufijo (`EQP-AP-012456-01`) y del código de activo por unidad.
+- `docs/codigos-unidad.md`: plan y contrato (implementado en backend y web) de los códigos de unidad con sufijo (`EQP-AP-012456-01`) y del código de activo por unidad.
 - `docs/autenticacion.md`: guía técnica de Sanctum y CORS.
 - `docs/solicitud-prestamo-profesor.md`: especificación de la solicitud remota de préstamo del profesor (horario, laboratorio, pañol, cola por pañol).
 - `docs/revision-solicitud-prestamo.md`: contrato de la revisión de solicitudes remotas por el pañol y de la elección de unidades al aprobar.

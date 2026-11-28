@@ -476,7 +476,7 @@ Rutas y reglas en `ENDPOINTS.md` §6.1. Lectura `AD-01`, `DIR-01`, `PAN-01`; **t
 - Catálogo: `GET /api/oracle-categories` (lista completa sin paginar, `{id, name}`) y `POST /api/oracle-categories` (`{name}` → `201`; `422` si ya existe). Roles `AD-01`, `DIR-01`, `PAN-01`. El selector debe permitir elegir una existente o agregar una nueva.
 - `GET /api/products?search=` también busca por `master_code`.
 
-## Códigos de unidad y código de activo por unidad (noviembre 2026, `docs/codigos-unidad.md`) — Pronto, rompe contrato
+## Códigos de unidad y código de activo por unidad (noviembre 2026, `docs/codigos-unidad.md`) — Implementado, rompe contrato
 
 - Los códigos de unidad pasan a `EQP-AP-012456-01`; las existentes se renumeran.
 - `EquipmentUnitResource` suma `codigo_activo`; `POST /api/products/{id}/units` y `PATCH /api/equipment-units/{id}` lo aceptan.

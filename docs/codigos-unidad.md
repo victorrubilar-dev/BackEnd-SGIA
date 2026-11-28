@@ -1,6 +1,6 @@
 # Códigos de unidad con sufijo y código de activo por unidad
 
-Estado: plan, sin implementar.
+Estado: implementado en backend y web.
 
 ## Problema
 Cada unidad recibe un número propio del secuenciador, así que las unidades de un mismo producto no se reconocen por su código.
@@ -37,7 +37,7 @@ Por producto, las unidades con código `(EQP|MAQ|PRO)-CARRERA-000000` se ordenan
 
 ## Fases
 - [x] Backend: migración con renumeración, servicio, API, búsqueda, Excel y tests (`UnitCodeSuffixTest`).
-- [ ] Web: código de activo al agregar unidades, editarlo y verlo en la tabla de unidades; ocultarlo en el producto para equipos y maquetas.
+- [x] Web: código de activo al agregar unidades, editarlo y verlo en la tabla de unidades; oculto en el producto para equipos y maquetas.
 
 ## Fuera de alcance
 Código de activo por unidad al dar de alta el producto, app móvil, PDFs y etiquetas del código de activo.
