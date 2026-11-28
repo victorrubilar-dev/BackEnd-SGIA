@@ -24,7 +24,7 @@ class IncidentReportService
     /**
      * @param  array<string, mixed>  $data  datos validados por StoreIncidentReportRequest
      */
-    public function create(array $data, User $reporter, ?UploadedFile $photo): IncidentReport
+    public function create(array $data, User $reporter, ?UploadedFile $photo, ?UploadedFile $attachment = null): IncidentReport
     {
         [$product, $unit] = $this->resolveEquipment($data['equipment_code'] ?? null);
 
@@ -37,6 +37,7 @@ class IncidentReportService
         Storage::disk('local')->put($signaturePath, (string) StoreIncidentReportRequest::decodeSignature($data['signature']));
 
         $photoPath = $photo?->store('incidents/evidence', 'local');
+        $attachmentPath = $attachment?->store('incidents/attachments', 'local');
 
         $report = IncidentReport::create([
             'code' => IncidentReport::generateUniqueCode(),
@@ -55,6 +56,8 @@ class IncidentReportService
             'request_type' => IncidentReport::REQUEST_FAILURE,
             'status' => IncidentReport::STATUS_REPORTED,
             'evidence_photo_path' => $photoPath ?: null,
+            'attachment' => $attachmentPath ?: null,
+            'attachment_original_name' => $attachmentPath ? mb_substr($attachment->getClientOriginalName(), 0, 255) : null,
             'signature_path' => $signaturePath,
             'signed_at' => now(),
         ]);

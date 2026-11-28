@@ -13,6 +13,7 @@ use App\Models\Storeroom;
 use App\Models\Student;
 use App\Models\User;
 use App\Notifications\LoanStatusNotification;
+use App\Notifications\NewLoanRequestNotification;
 use App\Rules\ChileanRut;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,7 +58,7 @@ class LoanService
         $start = $validated['start_time'] ?? null;
         $end = $validated['end_time'] ?? null;
 
-        return DB::transaction(function () use ($validated, $creator, $items, $storeroom, $location, $start, $end) {
+        $loan = DB::transaction(function () use ($validated, $creator, $items, $storeroom, $location, $start, $end) {
             $loan = Loan::create([
                 'code' => Loan::generateUniqueCode(Loan::TYPE_REMOTE),
                 'type' => Loan::TYPE_REMOTE,
@@ -82,6 +83,10 @@ class LoanService
 
             return $loan;
         });
+
+        $this->notifyWarehouse($loan);
+
+        return $loan;
     }
 
     /**
@@ -524,6 +529,17 @@ class LoanService
         }
 
         return $student;
+    }
+
+    /** Avisa a los pañoleros activos del pañol de la solicitud (o sin pañol asignado). */
+    private function notifyWarehouse(Loan $loan): void
+    {
+        $recipients = User::withRole([User::ROLE_WAREHOUSE])
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('storeroom_id')->orWhere('storeroom_id', $loan->storeroom_id))
+            ->get();
+
+        Notification::send($recipients, new NewLoanRequestNotification($loan));
     }
 
     /**

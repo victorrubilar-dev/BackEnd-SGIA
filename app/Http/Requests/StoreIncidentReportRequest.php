@@ -50,6 +50,8 @@ class StoreIncidentReportRequest extends FormRequest
                 }
             }],
             'evidence_photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            // Documento de respaldo opcional (REQ-13).
+            'attachment' => ['nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png,webp', 'max:10240'],
             'equipment_code' => ['nullable', 'string', 'max:100'],
         ];
     }
@@ -84,6 +86,8 @@ class StoreIncidentReportRequest extends FormRequest
             'suggestion.max' => 'La sugerencia no puede superar los 2000 caracteres.',
             'signature.required' => 'La firma es obligatoria.',
             'evidence_photo.mimes' => 'La foto debe ser jpg, png o webp.',
+            'attachment.mimes' => 'El documento debe ser PDF, Word o imagen.',
+            'attachment.max' => 'El documento no puede superar los 10 MB.',
             'evidence_photo.max' => 'La foto no puede superar los 10 MB.',
         ];
     }

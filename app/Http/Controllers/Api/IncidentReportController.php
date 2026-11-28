@@ -28,7 +28,7 @@ class IncidentReportController extends Controller
      */
     public function store(StoreIncidentReportRequest $request, IncidentReportService $service): JsonResponse
     {
-        $report = $service->create($request->validated(), $request->user(), $request->file('evidence_photo'));
+        $report = $service->create($request->validated(), $request->user(), $request->file('evidence_photo'), $request->file('attachment'));
 
         return response()->json([
             'message' => 'Informe de novedades registrado correctamente.',

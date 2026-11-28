@@ -96,10 +96,11 @@ class StockAlertExportTest extends TestCase
 
     public function test_roles_and_validation(): void
     {
-        foreach ([User::ROLE_ADMIN, User::ROLE_TEACHER] as $role) {
-            $this->actingAsRole($role);
-            $this->getJson('/api/alerts/export')->assertForbidden();
-        }
+        $this->actingAsRole(User::ROLE_TEACHER);
+        $this->getJson('/api/alerts/export')->assertForbidden();
+        // AD-01 supervisa las alertas (HU-12).
+        $this->actingAsRole(User::ROLE_ADMIN);
+        $this->get('/api/alerts/export')->assertOk();
 
         $this->actingAsRole(User::ROLE_WAREHOUSE);
         $this->getJson('/api/alerts/export?alert_type=roja')->assertUnprocessable()->assertJsonValidationErrors('alert_type');

@@ -11,7 +11,7 @@ Estado: plan en ejecución.
 - Lo demás de la matriz se implementa ahora.
 
 ## Etapas
-- [ ] 1. AD-01 ve las alertas de stock (solo lectura) y las recibe; el pañol recibe aviso por cada solicitud nueva; novedades admiten adjunto PDF o documento.
+- [x] 1. AD-01 ve las alertas de stock (solo lectura) y las recibe; el pañol recibe aviso por cada solicitud nueva; novedades admiten adjunto PDF o documento.
 - [ ] 2. Categorías: crear, editar, desactivar y reactivar. Carreras y pañoles: desactivar en vez de eliminar cuando tienen historial.
 - [ ] 3. Parámetros del sistema (AD-01): margen de alerta de stock y horarios de atención informativos.
 - [ ] 4. Foto de producto con subida; productos menos demandados en analítica.

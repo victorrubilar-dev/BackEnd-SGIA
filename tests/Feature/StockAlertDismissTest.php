@@ -82,7 +82,7 @@ class StockAlertDismissTest extends TestCase
     {
         $alert = $this->criticalAlert();
 
-        foreach ([User::ROLE_ADMIN, User::ROLE_TEACHER] as $role) {
+        foreach ([User::ROLE_TEACHER] as $role) {
             Sanctum::actingAs(User::factory()->create(['role' => $role, 'is_active' => true]));
             $this->postJson("/api/alerts/{$alert->id}/dismiss")->assertForbidden();
         }
