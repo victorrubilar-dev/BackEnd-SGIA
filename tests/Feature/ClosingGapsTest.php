@@ -10,7 +10,9 @@ use App\Notifications\NewLoanRequestNotification;
 use App\Services\LoanService;
 use App\Services\StockAlertService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -88,5 +90,22 @@ class ClosingGapsTest extends TestCase
         $this->putJson('/api/settings', ['weekday_close' => '07:00'] + $values)->assertStatus(422);
         $this->putJson('/api/settings', $values)->assertOk()->assertJsonPath('data.weekday_close', '18:00');
         $this->assertNull($alerts->levelFor($product));
+    }
+
+    public function test_product_photo_upload_and_least_demanded_products(): void
+    {
+        Storage::fake('local');
+        $product = Product::factory()->supply()->create(['name' => 'AAA sin préstamos']);
+        Sanctum::actingAs($this->user(User::ROLE_WAREHOUSE));
+
+        $this->getJson("/api/products/{$product->id}/photo")->assertNotFound();
+        $this->post("/api/products/{$product->id}/photo", ['photo' => UploadedFile::fake()->create('f.jpg', 20, 'image/jpeg')], ['Accept' => 'application/json'])->assertCreated();
+        $this->get("/api/products/{$product->id}/photo")->assertOk();
+        $this->getJson("/api/products/{$product->id}")->assertJsonPath('data.has_photo', true);
+
+        $this->getJson('/api/products/least-demanded')->assertOk()->assertJsonPath('data.0.lent', 0);
+
+        Sanctum::actingAs($this->user(User::ROLE_TEACHER));
+        $this->post("/api/products/{$product->id}/photo", [], ['Accept' => 'application/json'])->assertForbidden();
     }
 }

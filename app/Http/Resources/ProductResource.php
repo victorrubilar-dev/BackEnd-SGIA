@@ -50,6 +50,7 @@ class ProductResource extends JsonResource
             'maintenance_frequency_months' => $this->maintenance_frequency_months,
             'reference_price' => $this->reference_price,
             'photo_url' => $this->photo_url,
+            'has_photo' => $this->resource->photo_path !== null,
             'is_active' => (bool) $this->is_active,
             // Solo con `?storeroom_id=`: equipos/maquetas cuentan unidades disponibles del pañol; los insumos, su total.
             $this->mergeWhen(isset($this->resource->available_in_storeroom), fn () => [

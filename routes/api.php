@@ -25,7 +25,9 @@ use App\Http\Controllers\Api\MetricsController;
 use App\Http\Controllers\Api\MonitoringController;
 use App\Http\Controllers\Api\OracleCategoryController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ProductDemandController;
 use App\Http\Controllers\Api\ProductImportController;
+use App\Http\Controllers\Api\ProductPhotoController;
 use App\Http\Controllers\Api\PurchaseController;
 use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
@@ -369,6 +371,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::middleware('role:DIR-01,PAN-01')->get('/products/{product}/label', [ProductController::class, 'label']);
     Route::patch('/products/{product}/status', [ProductController::class, 'updateStatus']);
     Route::patch('/products/{product}/condition', [ProductController::class, 'updateCondition']);
+    // Menos demandados (antes de /products/{product}) y foto del producto.
+    Route::middleware('role:DIR-01,PAN-01')->get('/products/least-demanded', [ProductDemandController::class, 'least']);
+    Route::get('/products/{product}/photo', [ProductPhotoController::class, 'show']);
+    Route::middleware('role:DIR-01,PAN-01')->post('/products/{product}/photo', [ProductPhotoController::class, 'store']);
+
     // Carga masiva de inventario (docs/carga-masiva-inventario.md): antes de /products/{product}.
     Route::middleware('role:DIR-01,PAN-01')->group(function () {
         Route::post('/products/import/preview', [ProductImportController::class, 'preview']);
