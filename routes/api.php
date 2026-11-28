@@ -37,6 +37,7 @@ use App\Http\Controllers\Api\StockAlertController;
 use App\Http\Controllers\Api\StoreroomController;
 use App\Http\Controllers\Api\StudentController;
 use App\Http\Controllers\Api\SupplierController;
+use App\Http\Controllers\Api\SystemSettingController;
 use App\Http\Controllers\Api\UserChartController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\ZonaController;
@@ -76,6 +77,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::delete('/monitoring/sessions/{session}', [MonitoringController::class, 'revokeSession']);
         Route::get('/monitoring/health', [MonitoringController::class, 'health']);
     });
+
+    // Parámetros del sistema (HU-11): lectura para todos, escritura solo AD-01.
+    Route::get('/settings', [SystemSettingController::class, 'show']);
+    Route::middleware('role:AD-01')->put('/settings', [SystemSettingController::class, 'update']);
 
     // Pañoles: lectura para todos, escritura solo AD-01
     Route::get('/storerooms', [StoreroomController::class, 'index']);

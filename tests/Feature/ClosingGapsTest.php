@@ -8,6 +8,7 @@ use App\Models\Storeroom;
 use App\Models\User;
 use App\Notifications\NewLoanRequestNotification;
 use App\Services\LoanService;
+use App\Services\StockAlertService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
@@ -70,5 +71,22 @@ class ClosingGapsTest extends TestCase
         Sanctum::actingAs($this->user(User::ROLE_WAREHOUSE));
         $this->postJson('/api/products', ['name' => 'X', 'quantity' => 1, 'category_id' => $id])->assertStatus(422)->assertJsonValidationErrors('category_id');
         $this->postJson('/api/categories', ['name' => 'No'])->assertForbidden();
+    }
+
+    public function test_admin_configures_alert_margin_and_hours(): void
+    {
+        $values = ['stock_warning_margin' => 0, 'weekday_open' => '09:00', 'weekday_close' => '18:00', 'saturday_open' => '09:00', 'saturday_close' => '13:00'];
+        $product = Product::factory()->supply()->create(['quantity' => 12, 'stock_minimo' => 10]);
+        $alerts = app(StockAlertService::class);
+        $this->assertNotNull($alerts->levelFor($product));
+
+        Sanctum::actingAs($this->user(User::ROLE_TEACHER));
+        $this->getJson('/api/settings')->assertOk()->assertJsonPath('data.stock_warning_margin', 5);
+        $this->putJson('/api/settings', $values)->assertForbidden();
+
+        Sanctum::actingAs($this->user(User::ROLE_ADMIN));
+        $this->putJson('/api/settings', ['weekday_close' => '07:00'] + $values)->assertStatus(422);
+        $this->putJson('/api/settings', $values)->assertOk()->assertJsonPath('data.weekday_close', '18:00');
+        $this->assertNull($alerts->levelFor($product));
     }
 }

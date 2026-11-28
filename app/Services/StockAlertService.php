@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\StockAlert;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Notifications\StockThresholdNotification;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Notification;
  */
 class StockAlertService
 {
+    /** Margen por defecto; el vigente se configura en `system_settings`. */
     public const WARNING_MARGIN = 5;
 
     /**
@@ -48,7 +50,7 @@ class StockAlertService
             $withOpenAlert = StockAlert::where('is_resolved', false)->distinct()->pluck('product_id');
 
             $inThreshold = Product::where('is_active', true)
-                ->whereRaw('quantity <= stock_minimo + ?', [self::WARNING_MARGIN])
+                ->whereRaw('quantity <= stock_minimo + ?', [SystemSetting::warningMargin()])
                 ->pluck('id');
 
             Product::whereIn('id', $withOpenAlert->merge($inThreshold)->unique())
@@ -85,7 +87,7 @@ class StockAlertService
 
         return match (true) {
             $product->quantity <= $product->stock_minimo => StockAlert::TYPE_CRITICAL,
-            $product->quantity <= $product->stock_minimo + self::WARNING_MARGIN => StockAlert::TYPE_WARNING,
+            $product->quantity <= $product->stock_minimo + SystemSetting::warningMargin() => StockAlert::TYPE_WARNING,
             default => null,
         };
     }
