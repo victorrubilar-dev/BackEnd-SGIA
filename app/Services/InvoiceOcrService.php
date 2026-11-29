@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Supplier;
+use App\Services\Ocr\OcrLayout;
+use App\Services\Ocr\OcrTable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
@@ -11,8 +13,9 @@ use RuntimeException;
 /**
  * Lee facturas chilenas (DTE). Con OCR_DRIVER=textract usa AWS Textract
  * (AnalyzeExpense) y, si falla o no admite el archivo, cae al lector local:
- * texto embebido del PDF (pdftotext) y, si no hay, Tesseract. El resultado es
- * un borrador que el usuario confirma, no una fuente de verdad.
+ * texto embebido del PDF (pdftotext) y, si no hay, Tesseract. Ambos se leen en TSV
+ * (posición de cada palabra) para reconocer la tabla de ítems (docs/lectura-tablas-ocr.md).
+ * El resultado es un borrador que el usuario confirma, no una fuente de verdad.
  */
 class InvoiceOcrService
 {
@@ -53,7 +56,8 @@ class InvoiceOcrService
             }
         }
 
-        $parsed = $this->parse($this->readText($file));
+        $layout = $this->readLayout($file);
+        $parsed = $this->parse($layout->text, $layout->table);
         $parsed['invoice_number'] ??= $this->localInvoiceNumber($file, retryOnly: true);
 
         return $parsed;
@@ -69,11 +73,17 @@ class InvoiceOcrService
             return $retryOnly ? null : $this->invoiceNumber($this->readText($file));
         }
 
-        return ($retryOnly ? null : $this->invoiceNumber($this->tesseract($file->getRealPath())))
-            ?? $this->invoiceNumber($this->tesseract($file->getRealPath(), '3'));
+        return ($retryOnly ? null : $this->invoiceNumber($this->tesseract($file->getRealPath())->text))
+            ?? $this->invoiceNumber($this->tesseract($file->getRealPath(), '3')->text);
     }
 
     public function readText(UploadedFile $file): string
+    {
+        return $this->readLayout($file)->text;
+    }
+
+    /** Texto con columnas alineadas y, si se reconoce, la tabla de ítems. */
+    public function readLayout(UploadedFile $file): OcrLayout
     {
         $path = $file->getRealPath();
 
@@ -81,9 +91,9 @@ class InvoiceOcrService
             return $this->tesseract($path);
         }
 
-        $text = $this->run(['pdftotext', '-layout', $path, '-']);
-        if (mb_strlen(trim($text)) >= 40) {
-            return $text;
+        $layout = $this->pdfText($path);
+        if (mb_strlen(trim($layout->text)) >= 40) {
+            return $layout;
         }
 
         // PDF escaneado: se rasterizan las primeras páginas y se pasan por OCR.
@@ -91,20 +101,30 @@ class InvoiceOcrService
         File::makeDirectory($dir);
 
         try {
-            $this->run(['pdftoppm', '-r', '200', '-l', '3', '-png', $path, $dir.'/p']);
+            $this->run(['pdftoppm', '-r', '300', '-l', '3', '-png', $path, $dir.'/p']);
+            $pages = File::glob($dir.'/p*.png');
+            natsort($pages);
 
-            return collect(File::glob($dir.'/p*.png'))
-                ->map(fn (string $png) => $this->tesseract($png))
-                ->implode("\n");
+            return OcrLayout::merge(...array_map(fn (string $png) => $this->tesseract($png), array_values($pages)));
         } finally {
             File::deleteDirectory($dir);
+        }
+    }
+
+    /** `pdftotext -tsv`; si esta versión de poppler no lo admite, `-layout` (texto sin tabla). */
+    private function pdfText(string $path): OcrLayout
+    {
+        try {
+            return OcrLayout::fromOutput($this->run(['pdftotext', '-tsv', $path, '-']));
+        } catch (RuntimeException) {
+            return new OcrLayout($this->run(['pdftotext', '-layout', $path, '-']));
         }
     }
 
     /**
      * @return array{invoice_number: string|null, supplier_name: string|null, supplier_id: int|null, career_id: int|null, items: array<int, array<string, mixed>>}
      */
-    public function parse(string $text): array
+    public function parse(string $text, ?OcrTable $table = null): array
     {
         $supplierName = $this->supplierName($text);
 
@@ -113,7 +133,7 @@ class InvoiceOcrService
             'supplier_name' => $supplierName,
             'supplier_id' => $this->supplierId($supplierName),
             'career_id' => $this->careers->detect($text)?->id,
-            'items' => $this->items($text),
+            'items' => $table?->items() ?: $this->items($text),
         ];
     }
 
@@ -152,7 +172,7 @@ class InvoiceOcrService
     }
 
     /**
-     * Líneas "descripción  cantidad  precio  total". Se exige que
+     * Respaldo sin tabla reconocida: líneas "descripción  cantidad  precio  total". Se exige que
      * cantidad × precio ≈ total para descartar encabezados y texto suelto.
      *
      * @return array<int, array{name: string, quantity: int, unit_price: float, area: string|null}>
@@ -183,9 +203,11 @@ class InvoiceOcrService
         return $items;
     }
 
-    private function tesseract(string $path, string $psm = '6'): string
+    private function tesseract(string $path, string $psm = '6'): OcrLayout
     {
-        return $this->run(['tesseract', $path, 'stdout', '-l', config('services.tesseract.lang'), '--psm', $psm]);
+        return OcrLayout::fromOutput(
+            $this->run(['tesseract', $path, 'stdout', '-l', config('services.tesseract.lang'), '--psm', $psm, 'tsv']),
+        );
     }
 
     /**

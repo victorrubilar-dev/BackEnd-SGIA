@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
 use App\Models\Supplier;
+use App\Services\Ocr\OcrRow;
+use App\Services\Ocr\OcrTable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -13,6 +15,8 @@ use RuntimeException;
 /**
  * Propone los datos de una cotización recibida (docs/cotizaciones-lectura-comparacion.md). No hay un
  * formato unificado: ante la duda el campo queda vacío y se avisa, no se adivina. No guarda nada.
+ * Si se reconoce la tabla (docs/lectura-tablas-ocr.md) el producto se busca en la columna
+ * descripción y el precio sale de su columna; si no, por línea de texto.
  */
 class QuotationReader
 {
@@ -31,7 +35,7 @@ class QuotationReader
         }
 
         try {
-            $text = $this->ocr->readText($file);
+            $layout = $this->ocr->readLayout($file);
         } catch (RuntimeException $e) {
             report($e);
 
@@ -40,7 +44,7 @@ class QuotationReader
 
         $request->load(['items.product:id,name', 'suppliers.supplier']);
 
-        return $this->parse($text, $request->items, $request->suppliers->pluck('supplier')->filter()->values());
+        return $this->parse($layout->text, $request->items, $request->suppliers->pluck('supplier')->filter()->values(), $layout->table);
     }
 
     /**
@@ -48,27 +52,35 @@ class QuotationReader
      * @param  Collection<int, Supplier>  $suppliers
      * @return array{supplier_id: int|null, total: int|null, received_at: string|null, items: list<array<string, mixed>>, warnings: list<string>}
      */
-    public function parse(string $text, Collection $items, Collection $suppliers): array
+    public function parse(string $text, Collection $items, Collection $suppliers, ?OcrTable $table = null): array
     {
         $lines = array_values(array_filter(array_map('trim', preg_split('/\R/u', $text) ?: [])));
         $warnings = [];
         $supplierId = $this->supplier($text, $suppliers);
         $total = $this->total($lines);
         $found = [];
+        $rows = $table->rows ?? [];
+        $descriptions = array_map(fn (OcrRow $row) => $row->description, $rows);
+        $usedRows = [];
         $usedLines = [];
         $sum = 0;
 
         foreach ($items as $item) {
             $name = $item->product->name;
-            $index = $this->bestLine($name, $lines, $usedLines);
-            $price = $index === null ? null : $this->unitPrice($lines[$index], $item->quantity);
+            $row = $this->bestLine($name, $descriptions, $usedRows);
 
-            if ($index !== null) {
+            if ($row !== null) {
+                $usedRows[] = $row;
+                [$detected, $price] = [$descriptions[$row], $this->rowPrice($rows[$row])];
+            } elseif (($index = $this->bestLine($name, $lines, $usedLines)) !== null) {
                 $usedLines[] = $index;
+                [$detected, $price] = [$lines[$index], $this->unitPrice($lines[$index], $item->quantity)];
+            } else {
+                [$detected, $price] = [null, null];
             }
 
             if ($price === null) {
-                $warnings[] = $index === null
+                $warnings[] = $detected === null
                     ? "No se encontró «{$name}»."
                     : "No quedó claro el precio de «{$name}».";
 
@@ -76,7 +88,7 @@ class QuotationReader
             }
 
             $sum += $price * $item->quantity;
-            $found[] = ['purchase_request_item_id' => $item->id, 'unit_price' => $price, 'detected_name' => mb_substr($lines[$index], 0, 200)];
+            $found[] = ['purchase_request_item_id' => $item->id, 'unit_price' => $price, 'detected_name' => mb_substr($detected, 0, 200)];
         }
 
         if ($supplierId === null) {
@@ -166,6 +178,17 @@ class QuotationReader
 
         // Con dos líneas igual de parecidas no se elige.
         return $bestScore >= self::MIN_MATCH && ! $tied ? $best : null;
+    }
+
+    /**
+     * Precio de una fila de la tabla: si trae cantidad, precio y total deben cuadrar; sin total (o
+     * sin cantidad) vale el precio de su columna.
+     */
+    private function rowPrice(OcrRow $row): ?int
+    {
+        $price = $row->quantity !== null && $row->total !== null ? $row->unitPrice() : $row->price;
+
+        return $price ? (int) round($price) : null;
     }
 
     private function unitPrice(string $line, int $quantity): ?int

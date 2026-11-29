@@ -14,12 +14,14 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Process;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\BuildsProductPayload;
+use Tests\Concerns\FakesOcrTsv;
 use Tests\TestCase;
 
 class InvoiceScanTest extends TestCase
 {
     use BuildsProductPayload;
     use DatabaseTransactions;
+    use FakesOcrTsv;
 
     protected User $admin;
 
@@ -199,7 +201,65 @@ TXT;
             'invoice_file' => UploadedFile::fake()->create('escaneo.pdf', 100, 'application/pdf'),
         ])->assertOk()->assertJsonPath('draft_products', []);
 
-        Process::assertRan(fn ($process) => $process->command[0] === 'pdftoppm');
+        Process::assertRan(fn ($process) => $process->command[0] === 'pdftoppm' && in_array('300', $process->command, true));
+    }
+
+    /** Factura con código, descuento y una descripción en dos líneas: la regex por línea no saca ningún ítem. */
+    private const TABLE_TEXT = <<<'TXT'
+    Comercial ElectroChile S.A.                     R.U.T.: 76.123.456-7
+                                                    FACTURA ELECTRONICA N° 4521
+    Codigo     Descripcion                   Cant.    Precio Unitario    Dcto       Total
+    OSC-100    Osciloscopio Digital 100MHz     5         250.000           0    1.250.000
+               2 canales con sondas
+    GEN-25     Generador de Funciones          4        $180.000      20.000     $700.000
+    Monto Neto                                                                1.950.000
+    TXT;
+
+    public function test_image_invoice_table_is_read_by_columns(): void
+    {
+        Process::fake(['*tesseract*' => Process::result($this->ocrTsv(self::TABLE_TEXT))]);
+        Sanctum::actingAs($this->director);
+
+        $this->postJson('/api/invoices/scan', [
+            'invoice_file' => UploadedFile::fake()->create('factura.jpg', 50, 'image/jpeg'),
+        ])->assertOk()
+            ->assertJsonPath('invoice_number', '4521')
+            ->assertJsonPath('supplier_name', 'Comercial ElectroChile S.A.')
+            ->assertJsonPath('draft_products', [
+                ['name' => 'Osciloscopio Digital 100MHz 2 canales con sondas', 'quantity' => 5, 'unit_price' => 250000, 'area' => null],
+                ['name' => 'Generador de Funciones', 'quantity' => 4, 'unit_price' => 175000, 'area' => null],
+            ]);
+
+        Process::assertRan(fn ($process) => $process->command[0] === 'tesseract' && end($process->command) === 'tsv');
+    }
+
+    public function test_digital_pdf_is_read_as_tsv(): void
+    {
+        Process::fake(['*pdftotext*' => Process::result($this->ocrTsv(self::TABLE_TEXT))]);
+        Sanctum::actingAs($this->director);
+
+        $this->postJson('/api/invoices/scan', [
+            'invoice_file' => UploadedFile::fake()->create('factura.pdf', 100, 'application/pdf'),
+        ])->assertOk()->assertJsonCount(2, 'draft_products');
+
+        Process::assertRan(fn ($process) => $process->command[0] === 'pdftotext' && $process->command[1] === '-tsv');
+        Process::assertNotRan(fn ($process) => in_array('-layout', $process->command, true));
+    }
+
+    public function test_pdftotext_without_tsv_support_falls_back_to_layout(): void
+    {
+        Process::fake(fn ($process) => in_array('-tsv', $process->command, true)
+            ? Process::result('', 'Syntax Error: unknown option -tsv', 99)
+            : Process::result(self::INVOICE_TEXT));
+        Sanctum::actingAs($this->director);
+
+        $this->postJson('/api/invoices/scan', [
+            'invoice_file' => UploadedFile::fake()->create('factura.pdf', 100, 'application/pdf'),
+        ])->assertOk()
+            ->assertJsonPath('invoice_number', '4521')
+            ->assertJsonCount(2, 'draft_products');
+
+        Process::assertRan(fn ($process) => in_array('-layout', $process->command, true));
     }
 
     public function test_scan_returns_503_when_ocr_binary_fails(): void

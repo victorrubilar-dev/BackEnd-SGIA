@@ -5,16 +5,18 @@ namespace Tests\Feature;
 use App\Models\Product;
 use App\Models\PurchaseRequestItem;
 use App\Models\Supplier;
+use App\Services\Ocr\OcrLayout;
 use App\Services\QuotationReader;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Testing\File;
 use Tests\Concerns\BuildsPurchaseRequests;
+use Tests\Concerns\FakesOcrTsv;
 use Tests\TestCase;
 
 /** Lectura de cotizaciones sin formato unificado (docs/cotizaciones-lectura-comparacion.md). */
 class QuotationScanTest extends TestCase
 {
-    use BuildsPurchaseRequests, DatabaseTransactions;
+    use BuildsPurchaseRequests, DatabaseTransactions, FakesOcrTsv;
 
     private function item(int $id, string $name, int $quantity): PurchaseRequestItem
     {
@@ -51,6 +53,34 @@ class QuotationScanTest extends TestCase
         $this->assertSame([1 => 85000, 2 => 3500], array_column($result['items'], 'unit_price', 'purchase_request_item_id'));
         $this->assertContains('No quedó claro el precio de «Rack mural 9U».', $result['warnings']);
         $this->assertContains('No se encontró «Patch panel».', $result['warnings']);
+    }
+
+    public function test_with_a_table_the_price_comes_from_its_column(): void
+    {
+        $layout = OcrLayout::fromOutput($this->ocrTsv(<<<'TXT'
+        Redes del Sur SpA                                     Temuco, 12/03/2026
+        Cant   Descripción                           Precio Unit.        Total
+        2      Switch 24 puertos 1.000 Mbps               85.000       170.000
+        10     Cable UTP cat6 5 m                          3.500        35.000
+        1      Rack mural 9U                            consultar
+        TOTAL                                                          205.000
+        TXT));
+
+        $result = app(QuotationReader::class)->parse($layout->text, collect([
+            // Se pidieron 3 switches y el proveedor cotiza 2: por línea no cuadra ningún par de montos.
+            $this->item(1, 'Switch 24 puertos', 3),
+            $this->item(2, 'Cable UTP Cat6 5 m', 10),
+            $this->item(3, 'Rack mural 9U', 1),
+        ]), collect(), $layout->table);
+
+        $this->assertSame([1 => 85000, 2 => 3500], array_column($result['items'], 'unit_price', 'purchase_request_item_id'));
+        $this->assertSame('Switch 24 puertos 1.000 Mbps', $result['items'][0]['detected_name']);
+        $this->assertContains('No quedó claro el precio de «Rack mural 9U».', $result['warnings']);
+        $this->assertSame(205000, $result['total']);
+
+        // Sin la tabla, el mismo texto no alcanza para el precio del switch.
+        $plain = app(QuotationReader::class)->parse($layout->text, collect([$this->item(1, 'Switch 24 puertos', 3)]), collect());
+        $this->assertSame([], $plain['items']);
     }
 
     public function test_endpoint_does_not_persist_and_explains_unreadable_formats(): void
