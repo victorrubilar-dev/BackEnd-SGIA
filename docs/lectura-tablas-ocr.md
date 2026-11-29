@@ -1,6 +1,6 @@
 # Lectura de tablas en el OCR local
 
-Estado: plan, sin implementar.
+Estado: implementado (29-11-2026). Falta verificar `pdftotext -tsv` y los tiempos en el servidor AWS, y probar con una factura real.
 
 ## Problema
 El lector local (respaldo de Textract y único lector con `OCR_DRIVER=local`) pierde la tabla de la factura:
@@ -12,7 +12,7 @@ El lector local (respaldo de Textract y único lector con `OCR_DRIVER=local`) pi
 
 Esto pesa en la demo de AWS: Textract usa credenciales temporales y, si vencen, todo cae al lector local.
 
-## Decisiones (propuestas, por confirmar con el usuario)
+## Decisiones (aprobadas por el usuario, 29-11-2026)
 1. **Leer con posiciones.** Tesseract con salida `tsv` (posición y confianza de cada palabra). Los PDF digitales usan `pdftotext -tsv`, que entrega el mismo formato, para pasar por el mismo parser.
 2. **Rasterizar a 300 dpi** los PDF escaneados (`pdftoppm -r 300`).
 3. **Columnas por encabezado.** Se busca la fila de encabezados (cantidad, descripción, precio, total y variantes) y sus posiciones definen las columnas. Sin encabezado reconocible no se adivina: se usa la regex actual.
@@ -74,12 +74,21 @@ Esto pesa en la demo de AWS: Textract usa credenciales temporales y, si vencen, 
 - Sigue sin probarse con facturas reales (pendiente también en `docs/escaneo-factura-movil.md`).
 
 ## Fases
-- [ ] Documentación: este plan, `CLAUDE.md`, `TASKS/Compra.md`, `TASKS/Cotizaciones.md`.
-- [ ] Fase 1: `TsvReader`, `LayoutBuilder` y `tesseract`/`pdftotext` en TSV con texto reconstruido; 300 dpi; `FakesOcrTsv` y tests actuales en verde.
-- [ ] Fase 2: `TableExtractor` y su uso en `InvoiceOcrService::items()` con la regex de respaldo; tests unitarios y Feature.
-- [ ] Fase 3: `QuotationReader` por columnas con respaldo `bestLine`; tests.
-- [ ] Fase 4: test `ocr-real` con factura generada; verificación en el servidor AWS (`pdftotext -tsv`, tiempos a 300 dpi).
+- [x] Documentación: este plan, `CLAUDE.md`, `TASKS/Compra.md`, `TASKS/Cotizaciones.md`.
+- [x] Fase 1: `TsvReader`, `LayoutBuilder` y `tesseract`/`pdftotext` en TSV con texto reconstruido; 300 dpi; `FakesOcrTsv` y tests actuales en verde.
+- [x] Fase 2: `TableExtractor` y su uso en `InvoiceOcrService::items()` con la regex de respaldo; tests unitarios y Feature.
+- [x] Fase 3: `QuotationReader` por columnas con respaldo `bestLine`; tests.
+- [x] Fase 4a: test `ocr-real` con factura generada (`InvoiceOcrRealTest`: PDF digital e imagen a 300 dpi con Tesseract 5.5 y poppler 25.03).
+- [ ] Fase 4b: verificación en el servidor AWS (Ubuntu 24.04: `pdftotext -tsv` y tiempos a 300 dpi).
 - [ ] Fase 5: prueba con al menos una factura real (PDF escaneado y foto del teléfono) y ajuste de sinónimos.
+
+## Notas de implementación
+- Clases en `app/Services/Ocr/`: `TsvReader`, `LayoutBuilder`, `TableExtractor`, `OcrWord`, `OcrLine`, `OcrRow`, `OcrTable`, `OcrLayout` (`fromOutput`, `merge`). `InvoiceOcrService::readLayout()` devuelve `OcrLayout`; `readText()` es su texto.
+- Si la salida no es TSV (por ejemplo, un `Process::fake` con texto plano) se toma como texto sin tabla: los tests antiguos siguen válidos sin cambios.
+- Además de las fronteras por punto medio: la columna descripción llega hasta 1,5 caracteres antes de la columna siguiente (las descripciones pasan de su encabezado), y una palabra con letras que no es un monto («100MHz», «consultar») va a la descripción aunque caiga en una columna numérica.
+- Con descuento, `unit_price` es el precio efectivo (total ÷ cantidad) para que la suma sea lo facturado.
+- En cotizaciones, si el producto está en la tabla pero su fila no cuadra, se avisa «No quedó claro el precio…» sin volver a la búsqueda por línea.
+- Tests: `tests/Unit/Ocr/*` (con la salida real de Tesseract y pdftotext en `tests/fixtures/ocr/`), `InvoiceScanTest`, `QuotationScanTest`, `InvoiceOcrRealTest` (grupo `ocr-real`, se salta sin binarios). `Tests\Concerns\FakesOcrTsv` arma TSV desde texto.
 
 ## Fuera de alcance
 Preprocesamiento de imagen, cambios en Textract, lectura de Word/Excel en cotizaciones, cambios en la API o en el frontend, y aprendizaje por proveedor (plantillas por emisor).

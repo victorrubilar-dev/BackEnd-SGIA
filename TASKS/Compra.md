@@ -111,7 +111,8 @@ La OC se emite **fuera del sistema** y se sube ligada al código de la solicitud
 - [x] Confirmar como compra anterior (sin presupuesto, motivo, stock por ítem) y anular.
 
 ## Lectura de tablas en el OCR local (`docs/lectura-tablas-ocr.md` del backend)
-- [ ] Fase 1: Tesseract y `pdftotext` en TSV con texto reconstruido; PDF escaneado a 300 dpi; tests actuales en verde con `FakesOcrTsv`.
-- [ ] Fase 2: `TableExtractor` (columnas por encabezado, descripción en varias líneas, descuento) en `InvoiceOcrService::items()` con la regex como respaldo (`TableExtractorTest`, `InvoiceScanTest`).
-- [ ] Fase 4: test `ocr-real` con factura generada y verificación en el servidor AWS.
+- [x] Fase 1: Tesseract y `pdftotext` en TSV con texto reconstruido; PDF escaneado a 300 dpi; tests actuales en verde con `FakesOcrTsv`.
+- [x] Fase 2: `TableExtractor` (columnas por encabezado, descripción en varias líneas, descuento) en `InvoiceOcrService::items()` con la regex como respaldo (`TableExtractorTest`, `InvoiceScanTest`).
+- [x] Fase 4a: test `ocr-real` con factura generada (`InvoiceOcrRealTest`).
+- [ ] Fase 4b: verificación en el servidor AWS (`pdftotext -tsv` en Ubuntu 24.04, tiempos a 300 dpi).
 - [ ] Fase 5: prueba con una factura real (PDF escaneado y foto).
