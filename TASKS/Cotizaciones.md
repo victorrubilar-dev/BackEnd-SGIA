@@ -25,3 +25,6 @@
 
 - [x] Matriz de comparación por ítem y proveedor con botón «Elegir».
 - [x] Subida múltiple con lectura automática y revisión.
+
+## Lectura de tablas en el OCR local (`docs/lectura-tablas-ocr.md` del backend)
+- [ ] Fase 3: `QuotationReader` compara contra la columna descripción y toma el precio por columna; sin tabla, `bestLine` como hoy.
