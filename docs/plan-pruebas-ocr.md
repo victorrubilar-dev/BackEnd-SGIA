@@ -46,6 +46,8 @@ prueba1 es la factura que la demo de la defensa sube en vivo (`RealisticDemoSeed
 | # | Cambio | Folio | Proveedor | Ítems ok | Falsos positivos | Nota |
 |---|---|---|---|---|---|---|
 | 0 | Línea base (lector de tablas sin ajustes) | 2/3 facturas, 1 inventado en OC | 0/5 | 2/8 | 0 | prueba1 por regex |
+| 1 | Proveedor por RUT (con errores de OCR) y por nombre (también dentro del correo); razón social que no sea INACAP | = | 5/5 | 2/8 | 0 | prueba2: RUT leído «A.UT:77.003292:5» |
+| 2 | Folio en las líneas bajo «FACTURA ELECTRONICA»; sin folio en OC; un N° de dirección (empieza con 0, seguido de coma o en «Dirección») no es folio | 5/5 | 5/5 | 2/8 | 0 | prueba1 lo lee en el reintento psm 3 («No 1111») |
 
 ## Fuera de alcance
 Enviar las fotos a Textract (requiere autorización explícita), guardar las fotos en el repositorio y entrenar Tesseract.

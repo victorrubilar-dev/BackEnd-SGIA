@@ -22,6 +22,7 @@ class InvoiceOcrService
     public function __construct(
         private readonly TextractExpenseReader $textract,
         private readonly CareerDetector $careers,
+        private readonly SupplierDetector $suppliers,
     ) {}
 
     /**
@@ -46,8 +47,11 @@ class InvoiceOcrService
                 // Textract a veces no entrega el folio: se busca en su texto y, si no, con el lector local.
                 $result['invoice_number'] ??= $this->invoiceNumber($text) ?? $this->localInvoiceNumber($file);
 
+                $supplier = $this->suppliers->detect($text);
+                $result['supplier_name'] ??= $supplier?->name;
+
                 return $result + [
-                    'supplier_id' => $this->supplierId($result['supplier_name']),
+                    'supplier_id' => $supplier->id ?? $this->supplierId($result['supplier_name']),
                     'career_id' => $this->careers->detect($text)?->id,
                 ];
             } catch (RuntimeException $e) {
@@ -58,7 +62,10 @@ class InvoiceOcrService
 
         $layout = $this->readLayout($file);
         $parsed = $this->parse($layout->text, $layout->table);
-        $parsed['invoice_number'] ??= $this->localInvoiceNumber($file, retryOnly: true);
+
+        if (! $this->isPurchaseOrder($layout->text)) {
+            $parsed['invoice_number'] ??= $this->localInvoiceNumber($file, retryOnly: true);
+        }
 
         return $parsed;
     }
@@ -126,12 +133,14 @@ class InvoiceOcrService
      */
     public function parse(string $text, ?OcrTable $table = null): array
     {
-        $supplierName = $this->supplierName($text);
+        // El proveedor registrado (por RUT o nombre) manda; si no hay, la razón social que se lea.
+        $supplier = $this->suppliers->detect($text);
+        $supplierName = $supplier->name ?? $this->supplierName($text);
 
         return [
             'invoice_number' => $this->invoiceNumber($text),
             'supplier_name' => $supplierName,
-            'supplier_id' => $this->supplierId($supplierName),
+            'supplier_id' => $supplier->id ?? $this->supplierId($supplierName),
             'career_id' => $this->careers->detect($text)?->id,
             'items' => $table?->items() ?: $this->items($text),
         ];
@@ -142,23 +151,69 @@ class InvoiceOcrService
         return $name ? Supplier::where('name', 'ilike', $name)->value('id') : null;
     }
 
+    /**
+     * Tesseract lee "N°" como "N*", "N?", "Ne" o "No"; el número va junto a "FACTURA ELECTRONICA" o en
+     * las líneas siguientes (docs/plan-pruebas-ocr.md). Una orden de compra no tiene folio de factura,
+     * y un "N°" de una dirección («Luis Durán N° 02150») no es un folio: los folios no empiezan con 0.
+     */
     private function invoiceNumber(string $text): ?string
     {
-        // Tesseract lee "N°" como "N*", "N?", "Ne" o "No"; el número suele ir bajo "FACTURA ELECTRONICA".
-        if (preg_match('/FACTURA[^\n\d]*?N\s*[°º.o*?e]*\s*:?\s*(\d+)/iu', $text, $m)
-            || preg_match('/FOLIO\s*:?\s*(\d+)/iu', $text, $m)
-            || preg_match('/(?:^|\s)N\s*[°º*?e]\s*:?\s*(\d{3,})\b/mu', $text, $m)) {
+        if ($this->isPurchaseOrder($text)) {
+            return null;
+        }
+
+        if (preg_match('/FACTURA[^\n\d]*?N\s*[°º.o*?e]*\s*:?\s*([1-9]\d*)/iu', $text, $m)
+            || preg_match('/FOLIO\s*:?\s*([1-9]\d*)/iu', $text, $m)) {
             return $m[1];
+        }
+
+        $lines = preg_split('/\R/u', $text) ?: [];
+
+        foreach ($lines as $i => $line) {
+            if (! preg_match('/\bFACTURA\b/iu', $line)) {
+                continue;
+            }
+
+            foreach (array_slice($lines, $i + 1, 3) as $next) {
+                if (preg_match('/(?:^|\s)N\s*[°º.o*?e]{0,2}\s*:?\s*([1-9]\d{1,})\b(?!\s*,)/u', $next, $m)) {
+                    return $m[1];
+                }
+            }
+        }
+
+        foreach ($lines as $line) {
+            if (! preg_match('/DIRECCI[OÓ]N/iu', $line)
+                && preg_match('/(?:^|\s)N\s*[°º*?e]\s*:?\s*([1-9]\d{2,})\b(?!\s*,)/u', $line, $m)) {
+                return $m[1];
+            }
         }
 
         return null;
     }
 
+    /** «Orden de Compra …» en el encabezado y sin «Factura electrónica»: no se busca folio. */
+    private function isPurchaseOrder(string $text): bool
+    {
+        $head = implode("\n", array_slice(array_values(array_filter(array_map('trim', preg_split('/\R/u', $text) ?: []))), 0, 6));
+
+        return (bool) preg_match('/ORDEN\s+DE\s+COMPRA/iu', $head) && ! preg_match('/FACTURA\s+ELECTR/iu', $text);
+    }
+
     /**
-     * El emisor es la primera línea con letras que no sea un RUT ni el título.
+     * Proveedor no registrado: la primera razón social (LTDA, SPA, S.A.…) que no sea el cliente
+     * (INACAP) y, si no hay, la primera línea con letras que no sea un RUT ni el título.
      */
     private function supplierName(string $text): ?string
     {
+        foreach (preg_split('/\R/u', $text) as $line) {
+            foreach (preg_split('/\s{2,}/u', trim($line)) ?: [] as $segment) {
+                if (preg_match('/\b(LTDA|LIMITADA|SPA|S\.\s?A|EIRL)\b\.?/iu', $segment)
+                    && ! preg_match('/INACAP|CORPORACI[OÓ]N|INSTITUTO|R\.?U\.?T|FACTURA/iu', $segment)) {
+                    return trim($segment, " \t|:;,");
+                }
+            }
+        }
+
         foreach (preg_split('/\R/u', $text) as $line) {
             $line = trim(preg_replace('/\s{2,}.*/u', '', trim($line)));
 

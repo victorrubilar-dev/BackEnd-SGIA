@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property string|null $rut Normalizado al guardar (`ChileanRut::normalize`).
+ */
 class Supplier extends Model
 {
     use HasFactory;
