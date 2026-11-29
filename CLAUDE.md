@@ -66,6 +66,7 @@ Los permisos se aplican en dos capas: middleware `role:...` en `routes/api.php` 
 - `docs/cuenta-movil.md`: plan y contrato (implementado) de «Cuenta» y cierre de sesión en la app móvil.
 - `docs/escaneo-factura-movil.md`: plan y contrato (implementado; falta probar la lectura con una factura real) de la foto de factura desde la app móvil para DIR-01.
 - `docs/lectura-tablas-ocr.md`: plan y contrato (implementado; falta verificar en AWS y con una factura real) de la lectura de tablas en el OCR local: Tesseract y `pdftotext` en TSV (posición por palabra), columnas por encabezado, 300 dpi y la regex actual como respaldo; también para `QuotationReader`. Sin cambios en la API.
+- `docs/plan-pruebas-ocr.md`: plan de pruebas (en curso) del OCR local con 5 fotos reales: referencia en `facturas/pruebas-facturas/esperado.json` (fuera del repo, datos reales), medición con `php artisan sgia:ocr-eval ../facturas/pruebas-facturas`, criterios de aceptación y bitácora de cada cambio.
 - `docs/codigos-unidad.md`: plan y contrato (implementado en backend y web) de los códigos de unidad con sufijo (`EQP-AP-012456-01`) y del código de activo por unidad.
 - `docs/autenticacion.md`: guía técnica de Sanctum y CORS.
 - `docs/solicitud-prestamo-profesor.md`: especificación de la solicitud remota de préstamo del profesor (horario, laboratorio, pañol, cola por pañol).
