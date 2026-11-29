@@ -68,5 +68,8 @@ Sin GD (equipo de desarrollo) prueba5 no sale: 3/8. Los ítems que faltan no se 
 
 Configuración (`config/services.php`): `TESSERACT_PSM=11`, `TESSERACT_THRESHOLDING=2`, `TESSERACT_ENLARGE=true`.
 
+## Cierre: API y web (29-11-2026)
+API levantada en el contenedor Ubuntu 24.04 (`OCR_DRIVER=local`) y web como DIR-01. `POST /api/invoices/scan` con las 5 fotos dio lo mismo que la medición. prueba1 (la de la demo) subida por «Subir factura» en `/compras/facturas`: borrador con folio 1111 ya cargado, proveedor «Soc. Electroplus Ltda.», 2 ítems asociados solos a sus productos y total $59.800. El borrador de prueba se borró.
+
 ## Fuera de alcance
 Enviar las fotos a Textract (requiere autorización explícita), guardar las fotos en el repositorio y entrenar Tesseract.
