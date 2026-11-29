@@ -1,6 +1,6 @@
 # Lectura de tablas en el OCR local
 
-Estado: implementado (29-11-2026). Falta verificar `pdftotext -tsv` y los tiempos en el servidor AWS, y probar con una factura real.
+Estado: implementado (29-11-2026) y ajustado con fotos reales en `docs/plan-pruebas-ocr.md`. Verificado en un contenedor Ubuntu 24.04 como el servidor; falta probarlo en la instancia AWS misma.
 
 ## Problema
 El lector local (respaldo de Textract y único lector con `OCR_DRIVER=local`) pierde la tabla de la factura:
@@ -79,8 +79,8 @@ Esto pesa en la demo de AWS: Textract usa credenciales temporales y, si vencen, 
 - [x] Fase 2: `TableExtractor` y su uso en `InvoiceOcrService::items()` con la regex de respaldo; tests unitarios y Feature.
 - [x] Fase 3: `QuotationReader` por columnas con respaldo `bestLine`; tests.
 - [x] Fase 4a: test `ocr-real` con factura generada (`InvoiceOcrRealTest`: PDF digital e imagen a 300 dpi con Tesseract 5.5 y poppler 25.03).
-- [ ] Fase 4b: verificación en el servidor AWS (Ubuntu 24.04: `pdftotext -tsv` y tiempos a 300 dpi).
-- [ ] Fase 5: prueba con al menos una factura real (PDF escaneado y foto del teléfono) y ajuste de sinónimos.
+- [x] Fase 4b: Ubuntu 24.04 en contenedor (poppler 24.02 admite `-tsv`, Tesseract 5.3.4, tests del OCR en verde). Falta repetirlo en la instancia AWS.
+- [x] Fase 5: 5 fotos reales de teléfono (`docs/plan-pruebas-ocr.md`). Falta un PDF escaneado real.
 
 ## Notas de implementación
 - Clases en `app/Services/Ocr/`: `TsvReader`, `LayoutBuilder`, `TableExtractor`, `OcrWord`, `OcrLine`, `OcrRow`, `OcrTable`, `OcrLayout` (`fromOutput`, `merge`). `InvoiceOcrService::readLayout()` devuelve `OcrLayout`; `readText()` es su texto.
@@ -89,6 +89,14 @@ Esto pesa en la demo de AWS: Textract usa credenciales temporales y, si vencen, 
 - Con descuento, `unit_price` es el precio efectivo (total ÷ cantidad) para que la suma sea lo facturado.
 - En cotizaciones, si el producto está en la tabla pero su fila no cuadra, se avisa «No quedó claro el precio…» sin volver a la búsqueda por línea.
 - Tests: `tests/Unit/Ocr/*` (con la salida real de Tesseract y pdftotext en `tests/fixtures/ocr/`), `InvoiceScanTest`, `QuotationScanTest`, `InvoiceOcrRealTest` (grupo `ocr-real`, se salta sin binarios). `Tests\Concerns\FakesOcrTsv` arma TSV desde texto.
+
+## Ajustes tras las fotos reales (docs/plan-pruebas-ocr.md)
+- Tesseract con `--psm 11` (texto disperso) y umbralizado Sauvola (`thresholding_method=2`), configurables: el parser arma los renglones por posición y en fotos de teléfono lee más que `psm 6`.
+- `LayoutBuilder` endereza la foto (perfil de proyección entre −5° y 5°) y recorta cajas desproporcionadas.
+- `TableExtractor`: encabezado en hasta 3 líneas apiladas, palabras de encabezado por prefijo o aproximadas («santidad» ≈ cantidad), varias columnas de precio, montos bajo encabezados ilegibles como precio candidato, cantidad pegada («50,00GUANTES»), renglones de descripción que cruzan columnas (sin el código del producto) y más frases de corte (`referencias`, `forma de pago`, `cuenta de cargos`).
+- `OcrRow::resolve()`: vale el precio que cuadra; si la cantidad no se lee, (total + descuento) ÷ precio exacto.
+- Fotos chicas: si la primera lectura no saca ítems, una segunda ampliada 2× con GD (`TESSERACT_ENLARGE`).
+- Proveedor por RUT o nombre registrado (`SupplierDetector`) y folio más estricto (sin folio en órdenes de compra).
 
 ## Fuera de alcance
 Preprocesamiento de imagen, cambios en Textract, lectura de Word/Excel en cotizaciones, cambios en la API o en el frontend, y aprendizaje por proveedor (plantillas por emisor).

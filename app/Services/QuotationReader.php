@@ -186,7 +186,7 @@ class QuotationReader
      */
     private function rowPrice(OcrRow $row): ?int
     {
-        $price = $row->quantity !== null && $row->total !== null ? $row->unitPrice() : $row->price;
+        $price = $row->quantity !== null && $row->total !== null ? $row->unitPrice() : ($row->unitPrice() ?? $row->price());
 
         return $price ? (int) round($price) : null;
     }

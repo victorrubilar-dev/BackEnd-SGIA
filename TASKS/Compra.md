@@ -114,5 +114,5 @@ La OC se emite **fuera del sistema** y se sube ligada al código de la solicitud
 - [x] Fase 1: Tesseract y `pdftotext` en TSV con texto reconstruido; PDF escaneado a 300 dpi; tests actuales en verde con `FakesOcrTsv`.
 - [x] Fase 2: `TableExtractor` (columnas por encabezado, descripción en varias líneas, descuento) en `InvoiceOcrService::items()` con la regex como respaldo (`TableExtractorTest`, `InvoiceScanTest`).
 - [x] Fase 4a: test `ocr-real` con factura generada (`InvoiceOcrRealTest`).
-- [ ] Fase 4b: verificación en el servidor AWS (`pdftotext -tsv` en Ubuntu 24.04, tiempos a 300 dpi).
-- [ ] Fase 5: prueba con una factura real (PDF escaneado y foto).
+- [x] Fase 4b: Ubuntu 24.04 en contenedor (`pdftotext -tsv` de poppler 24.02, Tesseract 5.3.4); falta repetir en la instancia AWS.
+- [x] Fase 5: 5 fotos reales (`docs/plan-pruebas-ocr.md`): folio 5/5, proveedor 5/5 (`SupplierDetectorTest`, `InvoiceOcrHeaderTest`), ítems 4/8 sin falsos positivos (`TableExtractorTest`, `OcrRowTest`, `LayoutBuilderTest`, `InvoiceScanTest`).

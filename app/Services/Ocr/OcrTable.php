@@ -18,10 +18,10 @@ final readonly class OcrTable
         $items = [];
 
         foreach ($this->rows as $row) {
-            $price = $row->unitPrice();
+            $resolved = $row->resolve();
 
-            if ($price !== null && $row->description !== '') {
-                $items[] = ['name' => $row->description, 'quantity' => (int) $row->quantity, 'unit_price' => $price, 'area' => null];
+            if ($resolved !== null && $row->description !== '') {
+                $items[] = ['name' => $row->description, 'quantity' => $resolved['quantity'], 'unit_price' => $resolved['unit_price'], 'area' => null];
             }
         }
 

@@ -44,6 +44,12 @@ return [
     'tesseract' => [
         // Idiomas de Tesseract (paquete tesseract-ocr-spa); "spa+eng" suma inglés.
         'lang' => env('TESSERACT_LANG', 'spa'),
+        // Segmentación y umbralizado (docs/plan-pruebas-ocr.md). El parser arma los renglones por
+        // posición, así que el modo «texto disperso» (11) sirve y lee más en fotos de teléfono.
+        'psm' => env('TESSERACT_PSM', '11'),
+        'thresholding' => env('TESSERACT_THRESHOLDING', '2'),
+        // Segunda lectura ampliada (GD) de fotos chicas cuando la primera no saca ítems.
+        'enlarge' => (bool) env('TESSERACT_ENLARGE', true),
     ],
 
     'expo' => [

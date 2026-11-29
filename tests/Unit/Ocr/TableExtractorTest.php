@@ -92,6 +92,58 @@ class TableExtractorTest extends TestCase
         $this->assertNull($this->table("Descripcion   Cant   Precio\nCable   2   3.500"));
     }
 
+    public function test_stacked_header_and_two_price_columns(): void
+    {
+        // «Precio / Unitario» apilados; el precio con impuesto no cuadra con el monto, el neto sí.
+        $table = $this->table(<<<'TXT'
+                                           Precio
+        Linea   Articulo                   Unitario    Cantidad   UM       P.UNIT.(C/IMP.)   MONTO
+        1       TARJETA DE RED              95.000      1         UNIDAD   113.050           95.000
+        TXT);
+
+        $this->assertSame([['TARJETA DE RED', 1, 95000.0]], $this->items($table));
+    }
+
+    public function test_misread_header_words_and_quantity_inferred_from_total(): void
+    {
+        // Tesseract lee «santidad» y «Proco»; la cantidad está tapada por un ticket.
+        $table = $this->table(<<<'TXT'
+        Codigo   Descripcion            santidad   Proco     Valor
+        A-1      Carton corrugado         ~~       12.370    24.740
+        TXT);
+
+        $this->assertSame([['Carton corrugado', 2, 12370.0]], $this->items($table));
+    }
+
+    public function test_description_spanning_columns_without_product_code(): void
+    {
+        $table = $this->table(<<<'TXT'
+        Cant  /Codigo  /Descripcion          /Precio  /Total
+        20    278440                          1.190   23.800
+        PILA DURACELL AAA ALKALINA            2400
+        30    1-OF450                         1.200   36.000
+        PILA DURACELL AA TIRA X 12
+        TXT);
+
+        $this->assertSame([
+            ['PILA DURACELL AAA ALKALINA 2400', 20, 1190.0],
+            ['PILA DURACELL AA TIRA X 12', 30, 1200.0],
+        ], $this->items($table));
+    }
+
+    public function test_glued_quantity_and_stop_at_references(): void
+    {
+        $table = $this->table(<<<'TXT'
+        Cantidad   Descripcion                      P.Unitario     Total
+        50,00GUANTES DE SEGURIDAD                     4.632,00     231.600
+        20,00GAFAS RAPTOR                               620,00      12.400
+        Referencias:
+        1          Orden de compra                      1.000       1.000
+        TXT);
+
+        $this->assertSame([['GUANTES DE SEGURIDAD', 50, 4632.0], ['GAFAS RAPTOR', 20, 620.0]], $this->items($table));
+    }
+
     public function test_amount_and_quantity_formats(): void
     {
         $this->assertSame(180000.0, TableExtractor::amount('$ 180.000'));

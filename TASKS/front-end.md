@@ -589,3 +589,7 @@ Contrato en `docs/suscripcion-reportes.md` (implementado también en la web; aud
 ## Lectura de tablas en el OCR local (`docs/lectura-tablas-ocr.md` del backend)
 
 Sin cambios de contrato. `POST /api/invoices/scan`, `POST /api/invoice-intakes` y `POST /api/purchase-requests/{id}/quotations/scan` devuelven las mismas claves, pero el lector local (respaldo de Textract y lectura de cotizaciones) detecta más ítems: descripciones de varias líneas (unidas en `name`) y filas con descuento. Con descuento, `unit_price` es el precio efectivo (total de la fila ÷ cantidad). La pantalla de revisión sigue igual: todo editable.
+
+## OCR con fotos reales (`docs/plan-pruebas-ocr.md` del backend)
+
+Sin cambios de contrato. `supplier_name` ahora trae el nombre **registrado** del proveedor cuando se reconoce por RUT o nombre (junto con `supplier_id`), y `invoice_number` queda `null` si el documento es una orden de compra. Un ítem puede traer la cantidad deducida (total ÷ precio) cuando no se lee.

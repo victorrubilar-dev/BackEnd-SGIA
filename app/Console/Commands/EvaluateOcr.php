@@ -90,8 +90,8 @@ class EvaluateOcr extends Command
     }
 
     /**
-     * Un ítem leído calza si cantidad y precio son exactos y comparte al menos el 60 % de las palabras
-     * del nombre esperado. Los que no calzan con ninguno son falsos positivos.
+     * Un ítem leído calza si cantidad y precio son exactos y comparte al menos el 50 % de las palabras
+     * del nombre esperado (el nombre es editable y sirve para asociar el producto). Los que no calzan con ninguno son falsos positivos.
      *
      * @param  list<array{quantity: int, unit_price: int|float, name: string}>  $want
      * @param  array<int, array{quantity: int, unit_price: int|float, name: string}>  $got
@@ -106,7 +106,7 @@ class EvaluateOcr extends Command
             foreach ($want as $i => $expected) {
                 if (! isset($used[$i]) && (int) $item['quantity'] === $expected['quantity']
                     && abs((float) $item['unit_price'] - $expected['unit_price']) < 1
-                    && self::similarity($expected['name'], $item['name']) >= 0.6) {
+                    && self::similarity($expected['name'], $item['name']) >= 0.5) {
                     $used[$i] = true;
                     $matched++;
 

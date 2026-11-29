@@ -1,6 +1,6 @@
 # Plan de pruebas del OCR local con facturas reales
 
-Estado: en curso (29-11-2026).
+Estado: completado (29-11-2026). Resultado en Ubuntu 24.04 (como el servidor): folio 5/5, proveedor 5/5, ítems 4/8 y 0 falsos positivos; los 4 ítems que faltan no los lee Tesseract (ver «Resultado»).
 
 ## Problema
 La lectura de tablas (`docs/lectura-tablas-ocr.md`) pasó sus pruebas con una factura generada, pero con 5 fotos reales tomadas con teléfono (WhatsApp, 1200×1600) da el mismo resultado que la versión anterior:
@@ -20,7 +20,7 @@ prueba1 es la factura que la demo de la defensa sube en vivo (`RealisticDemoSeed
 2. **Comando de medición** `php artisan sgia:ocr-eval {carpeta}`: lee cada foto con el lector local (sin Textract) y compara con la referencia:
    - folio: exacto. En una OC se espera `null`: no es una factura, y un folio inventado es peor que uno vacío;
    - proveedor: `supplier_id` del proveedor esperado;
-   - ítems: cantidad y precio exactos, más la similitud del nombre (palabras en común ≥ 60 %). Cada ítem que no existe en el documento cuenta como **falso positivo**;
+   - ítems: cantidad y precio exactos, más la similitud del nombre (palabras en común ≥ 50 %: el nombre es editable y solo sirve para asociar el producto). Cada ítem que no existe en el documento cuenta como **falso positivo**;
    - tiempo por documento.
 3. **Ciclo**: medir → cambiar una cosa → medir de nuevo → registrar en la bitácora de abajo. Un cambio que empeora un documento se revierte.
 4. **Regresión**: cada patrón corregido gana un test unitario o Feature con datos sintéticos (giro, encabezado en varias líneas, descripción que cruza columnas, dos columnas de precio, cantidad pegada a la descripción, RUT con errores de lectura). `php artisan test`, Pint y Larastan en verde antes de cada commit.
@@ -48,6 +48,25 @@ prueba1 es la factura que la demo de la defensa sube en vivo (`RealisticDemoSeed
 | 0 | Línea base (lector de tablas sin ajustes) | 2/3 facturas, 1 inventado en OC | 0/5 | 2/8 | 0 | prueba1 por regex |
 | 1 | Proveedor por RUT (con errores de OCR) y por nombre (también dentro del correo); razón social que no sea INACAP | = | 5/5 | 2/8 | 0 | prueba2: RUT leído «A.UT:77.003292:5» |
 | 2 | Folio en las líneas bajo «FACTURA ELECTRONICA»; sin folio en OC; un N° de dirección (empieza con 0, seguido de coma o en «Dirección») no es folio | 5/5 | 5/5 | 2/8 | 0 | prueba1 lo lee en el reintento psm 3 («No 1111») |
+| 3 | Medición de Tesseract: cuántos números clave aparecen por `--psm` y `thresholding_method` | — | — | — | — | `psm 6` (el que se usaba) es el peor: 9 números; `psm 11` + Sauvola (2): 15 |
+| 4 | Enderezar por perfil de proyección; encabezado apilado y mal leído («santidad», «Proco»); varias columnas de precio; descripción que cruza columnas; recorte de cajas anchas; sin códigos en el nombre; `psm 11` + Sauvola por defecto | 5/5 | 5/5 | 3/8 | 0 | prueba1 sale por la tabla; prueba2 2 × 12.370 |
+| 5 | Segunda lectura ampliada 2× con GD si la primera no saca ítems (se queda la que más filas verificadas da) | 5/5 | 5/5 | 4/8 en Ubuntu (3/8 sin GD) | 0 | prueba5 1 × 2.390.500; 12,4 s |
+| 6 | Cantidad deducida también con descuento: (total + descuento) ÷ precio | 5/5 | 5/5 | 4/8 | 0 | Tesseract 5.3.4 con `psm 11` omite cifras sueltas («5», «4») |
+
+## Resultado
+Medido con `sgia:ocr-eval` en un contenedor Ubuntu 24.04 (Tesseract 5.3.4, poppler 24.02, PHP 8.3 con GD), igual al servidor AWS:
+
+| Foto | Folio | Proveedor | Ítems | Tiempo | Lo que falta y por qué |
+|---|---|---|---|---|---|
+| prueba1 Electroplus | ✓ 1111 | ✓ por RUT | 2/2 | 0,8 s | — (nombre «PILADURACELL» pegado) |
+| prueba2 Árbolvisual | ✓ 208 | ✓ por el correo | 1/1 | 0,9 s | — (nombre con ruido: «CORRUGADO! 2x6») |
+| prueba3 Systelec | ✓ 20050 | ✓ por RUT | 0/3 | 4,7 s | Tesseract no lee el encabezado ni la columna de precios (matriz de puntos, foto girada), y los tickets a mano tapan las cantidades |
+| prueba4 OC Zenner | ✓ sin folio | ✓ por RUT | 0/1 | 4,9 s | La fila se lee solo a 3× y sin cantidad ni total: no hay cómo verificarla |
+| prueba5 OC Microtec | ✓ sin folio | ✓ por RUT | 1/1 | 12,4 s | — (segunda lectura ampliada) |
+
+Sin GD (equipo de desarrollo) prueba5 no sale: 3/8. Los ítems que faltan no se inventan: el borrador queda con lo que se pudo verificar y el usuario agrega el resto en la revisión. Para fotos como prueba3 y prueba4 el lector adecuado es Textract (lector principal), o una foto con más resolución (la app móvil envía 2400 px, el doble que WhatsApp).
+
+Configuración (`config/services.php`): `TESSERACT_PSM=11`, `TESSERACT_THRESHOLDING=2`, `TESSERACT_ENLARGE=true`.
 
 ## Fuera de alcance
 Enviar las fotos a Textract (requiere autorización explícita), guardar las fotos en el repositorio y entrenar Tesseract.

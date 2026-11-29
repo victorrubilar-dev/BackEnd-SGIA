@@ -95,7 +95,7 @@ class InvoiceOcrService
         $path = $file->getRealPath();
 
         if (strtolower($file->getClientOriginalExtension()) !== 'pdf') {
-            return $this->tesseract($path);
+            return $this->image($path);
         }
 
         $layout = $this->pdfText($path);
@@ -116,6 +116,57 @@ class InvoiceOcrService
         } finally {
             File::deleteDirectory($dir);
         }
+    }
+
+    /**
+     * Foto o imagen. Si la tabla no da ningún ítem que cuadre y la foto es chica (WhatsApp la deja en
+     * 1200×1600), se lee otra vez ampliada al doble y vale la tabla de esa lectura si saca ítems. Como
+     * cada ítem exige cantidad × precio = total, quedarse con la que más saca no inventa filas
+     * (docs/plan-pruebas-ocr.md). El texto (folio, proveedor) sigue siendo el de la primera lectura.
+     */
+    private function image(string $path): OcrLayout
+    {
+        $layout = $this->tesseract($path);
+
+        if (($layout->table?->items() ?? []) !== [] || ($enlarged = $this->enlarge($path)) === null) {
+            return $layout;
+        }
+
+        try {
+            $second = $this->tesseract($enlarged);
+        } finally {
+            @unlink($enlarged);
+        }
+
+        return ($second->table?->items() ?? []) !== [] ? new OcrLayout($layout->text, $second->table) : $layout;
+    }
+
+    /** Copia en gris ampliada (hasta 2×, sin pasar de 3200 px) o `null` si no hace falta o no hay GD. */
+    private function enlarge(string $path): ?string
+    {
+        if (! config('services.tesseract.enlarge') || ! function_exists('imagescale')) {
+            return null;
+        }
+
+        [$width, $height] = @getimagesize($path) ?: [0, 0];
+        $factor = min(2.0, 3200 / max($width, $height, 1));
+        $source = $factor >= 1.3 ? @imagecreatefromstring((string) file_get_contents($path)) : false;
+
+        if ($source === false) {
+            return null;
+        }
+
+        $image = imagescale($source, (int) round($width * $factor), (int) round($height * $factor), IMG_BICUBIC);
+
+        if ($image === false) {
+            return null;
+        }
+
+        imagefilter($image, IMG_FILTER_GRAYSCALE);
+        $target = (string) tempnam(sys_get_temp_dir(), 'sgia-ocr-');
+        imagepng($image, $target);
+
+        return $target;
     }
 
     /** `pdftotext -tsv`; si esta versión de poppler no lo admite, `-layout` (texto sin tabla). */
@@ -258,11 +309,14 @@ class InvoiceOcrService
         return $items;
     }
 
-    private function tesseract(string $path, string $psm = '6'): OcrLayout
+    private function tesseract(string $path, ?string $psm = null): OcrLayout
     {
-        return OcrLayout::fromOutput(
-            $this->run(['tesseract', $path, 'stdout', '-l', config('services.tesseract.lang'), '--psm', $psm, 'tsv']),
-        );
+        return OcrLayout::fromOutput($this->run([
+            'tesseract', $path, 'stdout', '-l', config('services.tesseract.lang'),
+            '--psm', $psm ?? (string) config('services.tesseract.psm'),
+            '-c', 'thresholding_method='.config('services.tesseract.thresholding'),
+            'tsv',
+        ]));
     }
 
     /**

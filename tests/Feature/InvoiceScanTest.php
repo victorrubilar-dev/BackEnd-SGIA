@@ -233,6 +233,54 @@ TXT;
         Process::assertRan(fn ($process) => $process->command[0] === 'tesseract' && end($process->command) === 'tsv');
     }
 
+    /** Foto chica (como las de WhatsApp) creada con GD; el test se salta sin GD. */
+    private function smallPhoto(): UploadedFile
+    {
+        if (! function_exists('imagescale')) {
+            $this->markTestSkipped('Requiere la extensión GD (instalada en el servidor).');
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'foto').'.jpg';
+        imagejpeg(imagecreatetruecolor(600, 800), $path);
+
+        return new UploadedFile($path, 'foto.jpg', 'image/jpeg', null, true);
+    }
+
+    public function test_small_photo_without_items_is_read_again_enlarged(): void
+    {
+        $calls = 0;
+        Process::fake(function ($process) use (&$calls) {
+            $calls++;
+
+            // Primera lectura: folio y proveedor, pero la tabla no cuadra. Segunda (ampliada): la tabla.
+            return Process::result($this->ocrTsv($calls === 1 ? "FACTURA ELECTRONICA N° 4521\nCodigo  Descripcion  Cant.  Precio  Total" : self::TABLE_TEXT));
+        });
+        Sanctum::actingAs($this->director);
+
+        $this->postJson('/api/invoices/scan', ['invoice_file' => $this->smallPhoto()])
+            ->assertOk()
+            ->assertJsonPath('invoice_number', '4521')
+            ->assertJsonCount(2, 'draft_products')
+            ->assertJsonPath('draft_products.1.unit_price', 175000);
+
+        $this->assertSame(2, $calls);
+    }
+
+    public function test_small_photo_with_items_is_read_once(): void
+    {
+        $calls = 0;
+        Process::fake(function () use (&$calls) {
+            $calls++;
+
+            return Process::result($this->ocrTsv(self::TABLE_TEXT));
+        });
+        Sanctum::actingAs($this->director);
+
+        $this->postJson('/api/invoices/scan', ['invoice_file' => $this->smallPhoto()])->assertOk()->assertJsonCount(2, 'draft_products');
+
+        $this->assertSame(1, $calls);
+    }
+
     public function test_digital_pdf_is_read_as_tsv(): void
     {
         Process::fake(['*pdftotext*' => Process::result($this->ocrTsv(self::TABLE_TEXT))]);

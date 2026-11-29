@@ -13,6 +13,11 @@ use Illuminate\Support\Str;
  */
 class SupplierDetector
 {
+    /** Palabras comunes en nombres de empresa o en cualquier factura: no sirven de palabra clave. */
+    private const GENERIC = ['electronica', 'electronico', 'electricos', 'comercial', 'comercializadora', 'servicios', 'tecnicos',
+        'tecnica', 'sociedad', 'inversiones', 'tecnologia', 'tecnologias', 'chile', 'importadora', 'distribuidora',
+        'ingenieria', 'industrial', 'soluciones', 'sistemas', 'compania', 'empresa', 'limitada', 'factura', 'santiago', 'temuco'];
+
     /** Formas jurídicas que no ayudan a distinguir proveedores. */
     private const LEGAL = '/\b(soc|sociedad|spa|ltda|limitada|sa|s a|eirl|e i r l|cia|y cia)\b/';
 
@@ -79,10 +84,12 @@ class SupplierDetector
         $haystack = self::normalize($text);
         $tokens = array_unique(array_filter(explode(' ', $haystack), fn (string $t) => mb_strlen($t) >= 5));
         $scores = [];
+        $cores = $suppliers->mapWithKeys(fn (Supplier $s) => [
+            $s->id => Str::squish((string) preg_replace(self::LEGAL, ' ', self::normalize((string) $s->name))),
+        ]);
 
         foreach ($suppliers as $supplier) {
-            $core = trim((string) preg_replace(self::LEGAL, ' ', self::normalize((string) $supplier->name)));
-            $core = Str::squish($core);
+            $core = $cores[$supplier->id];
 
             if (mb_strlen($core) < 4) {
                 continue;
@@ -94,11 +101,16 @@ class SupplierDetector
                 continue;
             }
 
-            $words = explode(' ', $core);
+            // Palabra clave: la más larga que no sea genérica ni aparezca en otro proveedor.
+            $others = ' '.$cores->except([$supplier->id])->implode(' ').' ';
+            $words = array_values(array_filter(
+                explode(' ', $core),
+                fn (string $w) => mb_strlen($w) >= 6 && ! in_array($w, self::GENERIC, true) && ! str_contains($others, " {$w} "),
+            ));
             usort($words, fn (string $a, string $b) => mb_strlen($b) <=> mb_strlen($a));
-            $key = $words[0];
+            $key = $words[0] ?? null;
 
-            if (mb_strlen($key) < 6) {
+            if ($key === null) {
                 continue;
             }
 

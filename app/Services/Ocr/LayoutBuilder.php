@@ -21,7 +21,7 @@ final class LayoutBuilder
         $lines = [];
 
         foreach (self::byPage($words) as $page => $pageWords) {
-            $pageWords = self::withoutNoise($pageWords);
+            $pageWords = self::deskew(self::clipWide(self::withoutNoise($pageWords)));
             usort($pageWords, fn (OcrWord $a, OcrWord $b) => $a->centerY() <=> $b->centerY());
 
             /** @var list<array{cy: float, h: float, words: list<OcrWord>}> $groups */
@@ -104,6 +104,61 @@ final class LayoutBuilder
         return implode("\n", $out);
     }
 
+    /**
+     * Endereza una foto girada: prueba inclinaciones entre −5° y 5° y se queda con la que más
+     * concentra los centros de las palabras en renglones (perfil de proyección). Corrige solo la
+     * altura (`top`), que es lo que usa el agrupamiento; para ángulos chicos basta.
+     *
+     * @param  list<OcrWord>  $words
+     * @return list<OcrWord>
+     */
+    public static function deskew(array $words): array
+    {
+        $slope = self::slope($words);
+
+        if ($slope === 0.0) {
+            return $words;
+        }
+
+        return array_map(fn (OcrWord $w) => new OcrWord(
+            $w->text, $w->left, $w->top - $w->centerX() * $slope, $w->width, $w->height, $w->page,
+        ), $words);
+    }
+
+    /** @param  list<OcrWord>  $words */
+    public static function slope(array $words): float
+    {
+        if (count($words) < 10) {
+            return 0.0;
+        }
+
+        $bin = max(self::median(array_map(fn (OcrWord $w) => $w->height, $words)) / 2, 0.5);
+        $score = function (float $slope) use ($words, $bin): float {
+            $bins = [];
+
+            foreach ($words as $w) {
+                $key = (int) floor(($w->centerY() - $w->centerX() * $slope) / $bin);
+                $bins[$key] = ($bins[$key] ?? 0) + 1;
+            }
+
+            return array_sum(array_map(fn (int $n) => $n * $n, $bins));
+        };
+
+        [$best, $bestScore] = [0.0, $score(0.0)];
+
+        for ($degrees = -5.0; $degrees <= 5.0; $degrees += 0.2) {
+            $slope = tan(deg2rad($degrees));
+            $value = $score($slope);
+
+            // Solo se endereza si concentra claramente más que sin girar.
+            if ($value > $bestScore * 1.03) {
+                [$best, $bestScore] = [$slope, $value];
+            }
+        }
+
+        return $best;
+    }
+
     /** @param  list<float>  $values */
     public static function median(array $values): float
     {
@@ -132,6 +187,29 @@ final class LayoutBuilder
         ksort($pages);
 
         return $pages;
+    }
+
+    /**
+     * A veces Tesseract (`--psm 11`) le da a una palabra una caja que tapa las siguientes («/Codigo»
+     * sobre «Descripcion»): si mide más de 2,5 veces lo esperado para su largo, se recorta.
+     *
+     * @param  list<OcrWord>  $words
+     * @return list<OcrWord>
+     */
+    private static function clipWide(array $words): array
+    {
+        $charWidth = self::median(array_values(array_filter(array_map(
+            fn (OcrWord $w) => mb_strlen($w->text) >= 2 ? $w->width / mb_strlen($w->text) : null,
+            $words,
+        ))));
+
+        return array_map(function (OcrWord $w) use ($charWidth) {
+            $expected = mb_strlen($w->text) * $charWidth;
+
+            return $charWidth > 0 && $w->width > 2.5 * $expected
+                ? new OcrWord($w->text, $w->left, $w->top, $expected, $w->height, $w->page)
+                : $w;
+        }, $words);
     }
 
     /**
