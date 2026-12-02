@@ -39,6 +39,8 @@ return [
         // Solo con credenciales temporales (STS / AWS Academy); vencen y hay que renovarlas.
         'token' => env('AWS_SESSION_TOKEN'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        // En EC2 (deploy-aws/) las credenciales vienen del rol de la instancia y se renuevan solas.
+        'instance_role' => (bool) env('TEXTRACT_INSTANCE_ROLE', false),
     ],
 
     'tesseract' => [

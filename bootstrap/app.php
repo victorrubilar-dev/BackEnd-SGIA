@@ -27,6 +27,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => null);
+        // Despliegue AWS (deploy-aws/): nginx web y el ALB interno están en la VPC. Sin esto, ip() sería la del ALB y el
+        // límite de intentos de login y la auditoría verían a todos los usuarios como uno. Un cliente de internet no llega
+        // desde un rango privado, así que no puede falsear X-Forwarded-For.
+        $middleware->trustProxies(at: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']);
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
             'role' => CheckRole::class,

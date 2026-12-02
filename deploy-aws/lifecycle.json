@@ -1,0 +1,30 @@
+{
+  "Rules": [
+    {
+      "ID": "respaldos-30-dias",
+      "Filter": {"Prefix": "backups/"},
+      "Status": "Enabled",
+      "Expiration": {"Days": 30},
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 1}
+    },
+    {
+      "ID": "pruebas-restauracion-1-anio",
+      "Filter": {"Prefix": "restore-tests/"},
+      "Status": "Enabled",
+      "Expiration": {"Days": 365}
+    },
+    {
+      "ID": "versiones-antiguas-30-dias",
+      "Filter": {"Prefix": ""},
+      "Status": "Enabled",
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 30},
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 7}
+    },
+    {
+      "ID": "marcas-de-borrado",
+      "Filter": {"Prefix": ""},
+      "Status": "Enabled",
+      "Expiration": {"ExpiredObjectDeleteMarker": true}
+    }
+  ]
+}

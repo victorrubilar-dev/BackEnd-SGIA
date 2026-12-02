@@ -1,0 +1,477 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  SGIA en AWS (Learner Lab): VPC con subredes publicas y privadas, NLB publico con IP fija (HTTPS en nginx),
+  web y API en grupos de autoescalado de 2 instancias, ALB interno, PostgreSQL 16 primario + replica en EC2,
+  EFS para los adjuntos. Lo despliega deploy-aws/sgia-aws.sh; ver deploy-aws/README.md.
+
+Parameters:
+  Bucket:
+    Type: String
+    Description: Bucket privado con versiones, configuracion, scripts y respaldos (lo crea sgia-aws.sh).
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: vockey
+  InstanceProfile:
+    Type: String
+    Default: LabInstanceProfile
+    Description: Learner Lab no permite crear roles IAM; LabRole da acceso a S3 y Textract.
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+  WebInstanceType:
+    Type: String
+    Default: t3.micro
+  ApiInstanceType:
+    Type: String
+    Default: t3.small
+  DbInstanceType:
+    Type: String
+    Default: t3.micro
+
+Resources:
+  # ---------- Red: 2 zonas, subred publica (NLB, NAT), privada de aplicacion (web, API, ALB) y privada de datos ----------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: sgia-vpc}]
+
+  Igw:
+    Type: AWS::EC2::InternetGateway
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw}
+
+  PublicA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{Key: Name, Value: sgia-public-a}]
+  PublicB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{Key: Name, Value: sgia-public-b}]
+  AppA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{Key: Name, Value: sgia-app-a}]
+  AppB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{Key: Name, Value: sgia-app-b}]
+  DataA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.20.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{Key: Name, Value: sgia-data-a}]
+  DataB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.21.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{Key: Name, Value: sgia-data-b}]
+
+  PublicRt:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc, Tags: [{Key: Name, Value: sgia-public}]}
+  PublicDefault:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: {RouteTableId: !Ref PublicRt, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw}
+  PublicARt:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicA, RouteTableId: !Ref PublicRt}
+  PublicBRt:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicB, RouteTableId: !Ref PublicRt}
+
+  # shortcut: un solo NAT (zona A); si esa zona cae, las privadas pierden salida a internet (no el servicio). Dos NAT duplican el costo.
+  NatEip:
+    Type: AWS::EC2::EIP
+    Properties: {Domain: vpc}
+  Nat:
+    Type: AWS::EC2::NatGateway
+    Properties: {AllocationId: !GetAtt NatEip.AllocationId, SubnetId: !Ref PublicA}
+  PrivateRt:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc, Tags: [{Key: Name, Value: sgia-private}]}
+  PrivateDefault:
+    Type: AWS::EC2::Route
+    Properties: {RouteTableId: !Ref PrivateRt, DestinationCidrBlock: 0.0.0.0/0, NatGatewayId: !Ref Nat}
+  AppARt:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref AppA, RouteTableId: !Ref PrivateRt}
+  AppBRt:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref AppB, RouteTableId: !Ref PrivateRt}
+  DataARt:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref DataA, RouteTableId: !Ref PrivateRt}
+  DataBRt:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref DataB, RouteTableId: !Ref PrivateRt}
+
+  # S3 sin pasar por el NAT (gratis y el trafico de respaldos no sale a internet).
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref PrivateRt, !Ref PublicRt]
+
+  # ACL de la capa de datos: solo la capa de aplicacion (5432, 2049, 22) y la propia capa de datos (replica, EFS).
+  DataAcl:
+    Type: AWS::EC2::NetworkAcl
+    Properties: {VpcId: !Ref Vpc, Tags: [{Key: Name, Value: sgia-data}]}
+  DataAclPg:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref DataAcl, RuleNumber: 100, Protocol: 6, RuleAction: allow, CidrBlock: 10.20.10.0/23, PortRange: {From: 5432, To: 5432}}
+  DataAclNfs:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref DataAcl, RuleNumber: 110, Protocol: 6, RuleAction: allow, CidrBlock: 10.20.10.0/23, PortRange: {From: 2049, To: 2049}}
+  DataAclSsh:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref DataAcl, RuleNumber: 120, Protocol: 6, RuleAction: allow, CidrBlock: 10.20.10.0/23, PortRange: {From: 22, To: 22}}
+  DataAclSelf:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref DataAcl, RuleNumber: 130, Protocol: -1, RuleAction: allow, CidrBlock: 10.20.20.0/23}
+  DataAclReturn:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref DataAcl, RuleNumber: 140, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 1024, To: 65535}}
+  DataAclOut:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref DataAcl, RuleNumber: 100, Protocol: -1, Egress: true, RuleAction: allow, CidrBlock: 0.0.0.0/0}
+  DataAAcl:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties: {SubnetId: !Ref DataA, NetworkAclId: !Ref DataAcl}
+  DataBAcl:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties: {SubnetId: !Ref DataB, NetworkAclId: !Ref DataAcl}
+
+  # ---------- Security Groups: cada capa acepta solo a la anterior ----------
+  NlbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SGIA NLB publico
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+  EicSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SGIA EC2 Instance Connect Endpoint (SSH de administracion sin IP publica)
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.20.0.0/16}
+  WebSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SGIA web (nginx + SPA)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref NlbSg}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref NlbSg}
+        - {IpProtocol: tcp, FromPort: 22, ToPort: 22, SourceSecurityGroupId: !Ref EicSg}
+  AlbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SGIA ALB interno de la API
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref WebSg}
+  ApiSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SGIA API (Laravel)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref AlbSg}
+        - {IpProtocol: tcp, FromPort: 22, ToPort: 22, SourceSecurityGroupId: !Ref EicSg}
+  DbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SGIA PostgreSQL
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref ApiSg}
+        - {IpProtocol: tcp, FromPort: 22, ToPort: 22, SourceSecurityGroupId: !Ref EicSg}
+  DbSgReplication:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref DbSg, IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref DbSg}
+  EfsSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SGIA EFS (adjuntos)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref ApiSg}
+        - {IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref DbSg}
+
+  InstanceConnect:
+    Type: AWS::EC2::InstanceConnectEndpoint
+    Properties: {SubnetId: !Ref AppA, SecurityGroupIds: [!Ref EicSg]}
+
+  # ---------- Adjuntos compartidos por las dos instancias de la API ----------
+  Efs:
+    Type: AWS::EFS::FileSystem
+    Properties:
+      Encrypted: true
+      FileSystemTags: [{Key: Name, Value: sgia-files}]
+  EfsMountA:
+    Type: AWS::EFS::MountTarget
+    Properties: {FileSystemId: !Ref Efs, SubnetId: !Ref DataA, SecurityGroups: [!Ref EfsSg]}
+  EfsMountB:
+    Type: AWS::EFS::MountTarget
+    Properties: {FileSystemId: !Ref Efs, SubnetId: !Ref DataB, SecurityGroups: [!Ref EfsSg]}
+
+  # db.sgia.internal apunta al primario; sgia-aws.sh lo crea y lo mueve en el failover (fuera de la plantilla para
+  # que un redespliegue no lo devuelva al primario caido).
+  InternalZone:
+    Type: AWS::Route53::HostedZone
+    Properties:
+      Name: sgia.internal
+      VPCs: [{VPCId: !Ref Vpc, VPCRegion: !Ref AWS::Region}]
+
+  # ---------- PostgreSQL 16: primario (zona A) y replica en streaming (zona B) ----------
+  DbPrimary:
+    Type: AWS::EC2::Instance
+    DependsOn: [EfsMountA, EfsMountB, PrivateDefault]
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref DbInstanceType
+      KeyName: !Ref KeyName
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Ref DataA
+      SecurityGroupIds: [!Ref DbSg]
+      MetadataOptions: {HttpTokens: required}
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: {VolumeSize: 30, VolumeType: gp3, Encrypted: true}
+      Tags: [{Key: Name, Value: sgia-db-a}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          export PATH=$PATH:/snap/bin AWS_DEFAULT_REGION=${AWS::Region}
+          until snap install aws-cli --classic; do sleep 10; done
+          until aws s3 cp s3://${Bucket}/ops/bootstrap-db.sh /root/bootstrap.sh; do sleep 15; done
+          bash /root/bootstrap.sh ${Bucket} ${Efs} primary - > /var/log/sgia-bootstrap.log 2>&1
+  DbStandby:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref DbInstanceType
+      KeyName: !Ref KeyName
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Ref DataB
+      SecurityGroupIds: [!Ref DbSg]
+      MetadataOptions: {HttpTokens: required}
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: {VolumeSize: 30, VolumeType: gp3, Encrypted: true}
+      Tags: [{Key: Name, Value: sgia-db-b}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          export PATH=$PATH:/snap/bin AWS_DEFAULT_REGION=${AWS::Region}
+          until snap install aws-cli --classic; do sleep 10; done
+          until aws s3 cp s3://${Bucket}/ops/bootstrap-db.sh /root/bootstrap.sh; do sleep 15; done
+          bash /root/bootstrap.sh ${Bucket} ${Efs} standby ${DbPrimary.PrivateIp} > /var/log/sgia-bootstrap.log 2>&1
+
+  # ---------- API: ALB interno + autoescalado (2 a 4) ----------
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: application
+      Scheme: internal
+      Subnets: [!Ref AppA, !Ref AppB]
+      SecurityGroups: [!Ref AlbSg]
+      LoadBalancerAttributes:
+        - {Key: idle_timeout.timeout_seconds, Value: '120'}
+  ApiTg:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+      HealthCheckPath: /up
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+  AlbListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Protocol: HTTP
+      Port: 80
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref ApiTg}]
+
+  ApiLt:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref ApiInstanceType
+        KeyName: !Ref KeyName
+        IamInstanceProfile: {Name: !Ref InstanceProfile}
+        SecurityGroupIds: [!Ref ApiSg]
+        MetadataOptions: {HttpTokens: required}
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: {VolumeSize: 20, VolumeType: gp3, Encrypted: true}
+        TagSpecifications:
+          - {ResourceType: instance, Tags: [{Key: Name, Value: sgia-api}]}
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            export PATH=$PATH:/snap/bin AWS_DEFAULT_REGION=${AWS::Region}
+            until snap install aws-cli --classic; do sleep 10; done
+            until aws s3 cp s3://${Bucket}/ops/bootstrap-api.sh /root/bootstrap.sh; do sleep 15; done
+            bash /root/bootstrap.sh ${Bucket} ${Efs} > /var/log/sgia-bootstrap.log 2>&1
+  ApiAsg:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [EfsMountA, EfsMountB, PrivateDefault]
+    Properties:
+      MinSize: '2'
+      MaxSize: '4'
+      DesiredCapacity: '2'
+      VPCZoneIdentifier: [!Ref AppA, !Ref AppB]
+      LaunchTemplate: {LaunchTemplateId: !Ref ApiLt, Version: !GetAtt ApiLt.LatestVersionNumber}
+      TargetGroupARNs: [!Ref ApiTg]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 900
+      Tags: [{Key: sgia-role, Value: api, PropagateAtLaunch: true}]
+  ApiCpu:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref ApiAsg
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification: {PredefinedMetricType: ASGAverageCPUUtilization}
+        TargetValue: 60
+
+  # ---------- Web: NLB publico con 2 IP elasticas (DuckDNS solo acepta registros A) ----------
+  NlbEipA:
+    Type: AWS::EC2::EIP
+    Properties: {Domain: vpc, Tags: [{Key: Name, Value: sgia-nlb-a}]}
+  NlbEipB:
+    Type: AWS::EC2::EIP
+    Properties: {Domain: vpc, Tags: [{Key: Name, Value: sgia-nlb-b}]}
+  Nlb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DependsOn: IgwAttach
+    Properties:
+      Type: network
+      Scheme: internet-facing
+      SecurityGroups: [!Ref NlbSg]
+      SubnetMappings:
+        - {SubnetId: !Ref PublicA, AllocationId: !GetAtt NlbEipA.AllocationId}
+        - {SubnetId: !Ref PublicB, AllocationId: !GetAtt NlbEipB.AllocationId}
+      LoadBalancerAttributes:
+        - {Key: load_balancing.cross_zone.enabled, Value: 'true'}
+  WebTg80:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: TCP
+      Port: 80
+      TargetType: instance
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: '80'
+      HealthCheckPath: /healthz
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+  WebTg443:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: TCP
+      Port: 443
+      TargetType: instance
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: '80'
+      HealthCheckPath: /healthz
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+  Nlb80:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Nlb
+      Protocol: TCP
+      Port: 80
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref WebTg80}]
+  Nlb443:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Nlb
+      Protocol: TCP
+      Port: 443
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref WebTg443}]
+
+  WebLt:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref WebInstanceType
+        KeyName: !Ref KeyName
+        IamInstanceProfile: {Name: !Ref InstanceProfile}
+        SecurityGroupIds: [!Ref WebSg]
+        MetadataOptions: {HttpTokens: required}
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: {VolumeSize: 10, VolumeType: gp3, Encrypted: true}
+        TagSpecifications:
+          - {ResourceType: instance, Tags: [{Key: Name, Value: sgia-web}]}
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            export PATH=$PATH:/snap/bin AWS_DEFAULT_REGION=${AWS::Region}
+            until snap install aws-cli --classic; do sleep 10; done
+            until aws s3 cp s3://${Bucket}/ops/bootstrap-web.sh /root/bootstrap.sh; do sleep 15; done
+            bash /root/bootstrap.sh ${Bucket} ${Alb.DNSName} > /var/log/sgia-bootstrap.log 2>&1
+  WebAsg:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: PrivateDefault
+    Properties:
+      MinSize: '2'
+      MaxSize: '4'
+      DesiredCapacity: '2'
+      VPCZoneIdentifier: [!Ref AppA, !Ref AppB]
+      LaunchTemplate: {LaunchTemplateId: !Ref WebLt, Version: !GetAtt WebLt.LatestVersionNumber}
+      TargetGroupARNs: [!Ref WebTg80, !Ref WebTg443]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 600
+      Tags: [{Key: sgia-role, Value: web, PropagateAtLaunch: true}]
+
+Outputs:
+  NlbIpA: {Value: !Ref NlbEipA}
+  NlbIpB: {Value: !Ref NlbEipB}
+  WebAsg: {Value: !Ref WebAsg}
+  ApiAsg: {Value: !Ref ApiAsg}
+  DbPrimaryId: {Value: !Ref DbPrimary}
+  DbStandbyId: {Value: !Ref DbStandby}
+  DbPrimaryIp: {Value: !GetAtt DbPrimary.PrivateIp}
+  DbStandbyIp: {Value: !GetAtt DbStandby.PrivateIp}
+  InternalZoneId: {Value: !Ref InternalZone}
+  EfsId: {Value: !Ref Efs}

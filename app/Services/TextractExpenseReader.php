@@ -15,8 +15,8 @@ class TextractExpenseReader
     public function isConfigured(): bool
     {
         return config('services.ocr.driver') === 'textract'
-            && filled(config('services.textract.key'))
-            && filled(config('services.textract.secret'));
+            && (config('services.textract.instance_role')
+                || (filled(config('services.textract.key')) && filled(config('services.textract.secret'))));
     }
 
     /**

@@ -49,6 +49,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 
@@ -70,16 +71,22 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(TextractClient::class, function () {
             $config = config('services.textract');
 
-            return new TextractClient([
+            $options = [
                 'version' => '2018-06-27',
                 'region' => $config['region'],
-                'credentials' => [
+                'http' => ['timeout' => 30, 'connect_timeout' => 5],
+            ];
+
+            // Sin llaves, el SDK usa su cadena por defecto (rol de la instancia EC2).
+            if (filled($config['key'])) {
+                $options['credentials'] = [
                     'key' => $config['key'],
                     'secret' => $config['secret'],
                     'token' => $config['token'] ?: null,
-                ],
-                'http' => ['timeout' => 30, 'connect_timeout' => 5],
-            ]);
+                ];
+            }
+
+            return new TextractClient($options);
         });
     }
 
@@ -91,6 +98,11 @@ class AppServiceProvider extends ServiceProvider
         // Auditoría de seguridad (docs/auditoria-seguridad.md, B2): los IDs de ruta son bigint. Un valor no numérico
         // o fuera de rango ("abc", "1'", 99999999999999999999) responde 404 en vez de llegar a PostgreSQL como 500.
         Route::patterns(array_fill_keys(self::NUMERIC_ROUTE_PARAMETERS, '[0-9]{1,18}'));
+
+        // Detrás del ALB interno (HTTP) la petición llega como http; los enlaces generados deben seguir en https.
+        if (str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
 
         // Lanza excepción ante N+1 fuera de producción para detectarlos en desarrollo y tests.
         Model::preventLazyLoading(! $this->app->isProduction());

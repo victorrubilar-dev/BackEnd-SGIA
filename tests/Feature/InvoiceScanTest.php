@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\TextractExpenseReader;
 use Aws\Command;
 use Aws\Exception\AwsException;
 use Aws\MockHandler;
@@ -109,6 +110,18 @@ TXT;
                     ['name' => 'Generador de Funciones 25MHz', 'quantity' => 4, 'unit_price' => 180000, 'area' => null],
                 ]);
         }
+    }
+
+    public function test_textract_uses_instance_role_without_keys(): void
+    {
+        config([
+            'services.ocr.driver' => 'textract',
+            'services.textract.key' => null,
+            'services.textract.secret' => null,
+            'services.textract.instance_role' => true,
+        ]);
+
+        $this->assertTrue(app(TextractExpenseReader::class)->isConfigured());
     }
 
     private function fakeTextract(Result|AwsException $response): void
