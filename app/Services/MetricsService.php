@@ -41,7 +41,7 @@ class MetricsService
     public const TIME_RANGES = ['LAST_7_DAYS', 'LAST_30_DAYS', 'SEMESTER_CURRENT', 'SEMESTER_PREVIOUS', 'YEAR_TO_DATE', 'CUSTOM'];
 
     /** Tipos de gráfico (`ChartType`). @var array<int, string> */
-    public const CHART_TYPES = ['BAR', 'LINE', 'DOUGHNUT', 'POLAR_AREA', 'GAUGE'];
+    public const CHART_TYPES = ['BAR', 'HORIZONTAL_BAR', 'LINE', 'DOUGHNUT', 'PIE', 'POLAR_AREA', 'TREEMAP', 'GAUGE'];
 
     /** Entidad => dimensiones (`groupBy`) aceptadas; las claves son `MetricEntity`. @var array<string, array<int, string>> */
     public const GROUP_BY = [

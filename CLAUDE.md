@@ -83,6 +83,7 @@ Los permisos se aplican en dos capas: middleware `role:...` en `routes/api.php` 
 - `docs/reportes-rankings.md`: plan y contrato (implementado, rama `feat/reportes-excel`) de los rankings del centro de reportes: proveedores con más compras (`GET /api/reports/top-suppliers`, DIR-01) y profesores con más préstamos (`GET /api/reports/top-teachers`, DIR-01 y PAN-01), con período obligatorio y `top`.
 - `docs/suscripcion-reportes.md`: plan y contrato (implementado en backend y frontend, rama `feat/reportes-excel`) de la suscripción de reportes por correo: se marca en `/reportes` con frecuencia semanal, mensual o semestral, el `.xlsx` llega adjunto con un resumen (datos personales solo con enlace), envío por subpetición interna a la misma ruta de export, auditoría `report.email`; mailer por decidir (Mailpit en desarrollo).
 - `docs/auditoria-seguridad.md`: plan y hallazgos de la auditoría de seguridad de backend y frontend (nov 2026): errores sin SQL ni trazas, IDs de ruta numéricos, pendientes.
+- `docs/panol-por-carrera.md`: plan y contrato (implementado en backend: carreras con área y pañol sugerido; pendiente: salas comunes, regla de sala en préstamos y frontend) del pañol sugerido por carrera (el docente puede cambiarlo, con confirmación), la solicitud hacia cualquier sala activa, las salas comunes sin pañol, el administrador en salas y las salas que se desactivan en vez de borrarse.
 - `NUEVO-FLUJO-COMPRAS.md`: plan, decisiones (§3) y fases del flujo de compras por solicitud.
 - `TASKS/rework.md`: plan de correcciones por fases tras el trabajo previo con opencode. Consultarlo antes de empezar trabajo estructural.
 - `TASKS/front-end.md`: cambios del backend que afectan al frontend. Actualizarlo cuando un cambio rompa o modifique el contrato de la API.
@@ -113,9 +114,6 @@ carrera varchar(3)
 indice int
 }
 
-carreras {
-ISD: telecomunicaciones
-II: Ingenieria en informatica
-IC: Ingenieria en ciberseguridad
-AP: analista programador
-}
+carreras: código de 2 o 3 letras (`careers.code`, 16 carreras de 3 áreas en `CareerSeeder::CAREERS`; p. ej.
+II Ingeniería en Informática, ISD Ing. en Telecomunicaciones y Servicios Digitales, IAR Ing. en Automatización y
+Robótica, DDW Diseño Digital y Web). Cada carrera con código tiene su fila en `code_sequences` por prefijo.

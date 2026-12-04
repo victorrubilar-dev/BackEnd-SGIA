@@ -141,6 +141,9 @@ class UserChartTest extends TestCase
 
         // Otro tipo de gráfico, otro período u otro rango CUSTOM son gráficos distintos.
         $this->postJson('/api/me/charts', ['chart_template_id' => $template, 'type' => 'BAR'])->assertCreated();
+        // Los tipos agregados con la recomendación de gráficos (dic 2026) también se aceptan.
+        $this->postJson('/api/me/charts', ['chart_template_id' => $template, 'type' => 'TREEMAP'])
+            ->assertCreated()->assertJsonPath('data.metric_input.chartType', 'TREEMAP');
         $this->postJson('/api/me/charts', ['chart_template_id' => $template, 'period' => 'LAST_7_DAYS'])->assertCreated();
         $custom = ['chart_template_id' => $template, 'period' => 'CUSTOM', 'date_from' => '2026-03-01'];
         $second = $this->postJson('/api/me/charts', $custom)->assertCreated()->json('data.id');

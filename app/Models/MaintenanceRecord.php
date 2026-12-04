@@ -53,7 +53,7 @@ class MaintenanceRecord extends Model
         'equipment_unit_id', 'responsible_id', 'external_supplier_id', 'incident_report_id',
         'maintenance_type', 'execution_mode', 'rev_a_approved', 'rev_b_approved', 'rev_c_approved',
         'pfg_approved', 'requires_additional_maintenance', 'applies_recf', 'repair_cost',
-        'spare_parts_used', 'technical_notes', 'status', 'started_at', 'finished_at',
+        'spare_parts_used', 'technical_notes', 'activity_description', 'purchase_order_number', 'status', 'started_at', 'finished_at',
         'created_by', 'updated_by',
     ];
 

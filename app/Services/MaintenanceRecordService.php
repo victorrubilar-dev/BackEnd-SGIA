@@ -8,8 +8,10 @@ use App\Models\EquipmentUnit;
 use App\Models\IncidentReport;
 use App\Models\MaintenanceRecord;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -95,9 +97,20 @@ class MaintenanceRecordService
             ->selectRaw('products.career_id, count(distinct maintenance_records.equipment_unit_id) as units')
             ->pluck('units', 'career_id');
 
+        // Faltantes: unidades con la mantención vencida que no están en taller ni dadas de baja (estado actual, sin filtro de fechas).
+        $due = EquipmentUnit::query()
+            ->join('products', 'products.id', '=', 'equipment_units.product_id')
+            ->whereNotNull('equipment_units.next_maintenance_at')
+            ->where('equipment_units.next_maintenance_at', '<=', now()->endOfDay())
+            ->whereNotIn('equipment_units.status', [EquipmentUnit::STATUS_IN_REPAIR, EquipmentUnit::STATUS_WRITTEN_OFF])
+            ->groupBy('products.career_id')
+            ->selectRaw('products.career_id, count(*) as due')
+            ->pluck('due', 'career_id');
+
         $blank = fn (?int $id, string $name, ?string $code): array => [
             'career_id' => $id, 'name' => $name, 'code' => $code, 'total' => 0,
             'by_status' => array_fill_keys(MaintenanceRecord::STATUSES, 0), 'units' => (int) ($units[$id] ?? 0),
+            'due' => (int) ($due[$id] ?? 0),
         ];
         $careers = Career::orderBy('code')->get()->mapWithKeys(fn ($c) => [$c->id => $blank($c->id, $c->name, $c->code)])->all();
         $careers[0] = $blank(null, 'Sin carrera', null);
@@ -107,14 +120,15 @@ class MaintenanceRecordService
             $careers[$key]['by_status'][$row->status] = (int) $row->getAttribute('total');
             $careers[$key]['total'] += (int) $row->getAttribute('total');
         }
-        if (! $rows->contains('career_id', null)) {
+        if (! $rows->contains('career_id', null) && $careers[0]['due'] === 0) {
             unset($careers[0]);
         }
 
         $careers = array_values($careers);
-        $total = ['total' => 0, 'by_status' => array_fill_keys(MaintenanceRecord::STATUSES, 0), 'units' => $query->distinct()->count('maintenance_records.equipment_unit_id')];
+        $total = ['total' => 0, 'by_status' => array_fill_keys(MaintenanceRecord::STATUSES, 0), 'units' => $query->distinct()->count('maintenance_records.equipment_unit_id'), 'due' => 0];
         foreach ($careers as $c) {
             $total['total'] += $c['total'];
+            $total['due'] += $c['due'];
             foreach ($c['by_status'] as $status => $n) {
                 $total['by_status'][$status] += $n;
             }
@@ -194,6 +208,51 @@ class MaintenanceRecordService
     }
 
     /**
+     * Registra una mantención ya realizada (la historia de la ficha en papel): queda `finalizada` y
+     * `operativo` con inicio y término en `performed_at`, sin tocar el estado de la unidad. Solo si es
+     * la más reciente actualiza la última y la próxima mantención de la unidad.
+     *
+     * @param  array<string, mixed>  $data  validados por StoreHistoricalMaintenanceRecordRequest
+     */
+    public function recordHistorical(EquipmentUnit $unit, array $data, User $user): MaintenanceRecord
+    {
+        return DB::transaction(function () use ($unit, $data, $user) {
+            $locked = EquipmentUnit::with('product')->whereKey($unit->id)->lockForUpdate()->firstOrFail();
+            $performedAt = Carbon::parse($data['performed_at'])->startOfDay();
+            $external = ($data['execution_mode'] ?? null) === MaintenanceRecord::MODE_EXTERNAL;
+
+            $record = MaintenanceRecord::create([
+                'equipment_unit_id' => $locked->id,
+                'responsible_id' => $user->id,
+                'external_supplier_id' => $external ? $data['external_supplier_id'] : null,
+                'maintenance_type' => $data['maintenance_type'],
+                'execution_mode' => $data['execution_mode'] ?? MaintenanceRecord::MODE_OWN,
+                'activity_description' => $data['activity_description'],
+                'purchase_order_number' => $data['purchase_order_number'] ?? null,
+                'repair_cost' => $data['repair_cost'] ?? 0,
+                'technical_notes' => $data['technical_notes'] ?? null,
+                'status' => MaintenanceRecord::STATUS_FINISHED,
+                'started_at' => $performedAt,
+                'finished_at' => $performedAt,
+                'created_by' => $user->id,
+                'updated_by' => $user->id,
+            ]);
+            $record->forceFill(['result' => MaintenanceRecord::RESULT_OPERATIONAL])->save();
+
+            $isLatest = $locked->last_maintenance_at === null || $performedAt->gt($locked->last_maintenance_at);
+            if ($isLatest && $locked->status !== EquipmentUnit::STATUS_WRITTEN_OFF) {
+                $months = $locked->product?->maintenance_frequency_months;
+                $locked->forceFill([
+                    'last_maintenance_at' => $performedAt,
+                    'next_maintenance_at' => $months ? $performedAt->copy()->addMonthsNoOverflow($months) : null,
+                ])->save();
+            }
+
+            return $record;
+        });
+    }
+
+    /**
      * Edita checklist, costos y notas de una mantención en curso.
      *
      * @param  array<string, mixed>  $data
@@ -215,13 +274,14 @@ class MaintenanceRecordService
 
     /**
      * Finaliza la mantención. `operativo` exige el checklist aprobado y deja la unidad
-     * `disponible`; `baja` la deja `dado_de_baja` sin exigir checklist.
+     * `disponible`; `baja` la deja `dado_de_baja` sin exigir checklist. `$performedAt` es la fecha de
+     * realización (por defecto, ahora) y fija la última y la próxima mantención de la unidad.
      *
      * @throws InvalidMaintenanceRecordStatusTransition|ValidationException
      */
-    public function finish(MaintenanceRecord $record, string $result, ?string $notes, User $user): MaintenanceRecord
+    public function finish(MaintenanceRecord $record, string $result, ?string $notes, User $user, ?string $activity = null, ?CarbonInterface $performedAt = null): MaintenanceRecord
     {
-        return DB::transaction(function () use ($record, $result, $notes, $user) {
+        return DB::transaction(function () use ($record, $result, $notes, $user, $activity, $performedAt) {
             $locked = MaintenanceRecord::whereKey($record->id)->lockForUpdate()->firstOrFail();
             $this->assertTransition($locked, MaintenanceRecord::STATUS_FINISHED);
 
@@ -235,8 +295,9 @@ class MaintenanceRecordService
                 'result' => $result,
                 'updated_by' => $user->id,
                 'technical_notes' => $notes ?? $locked->technical_notes,
+                'activity_description' => $activity ?? $locked->activity_description,
             ]);
-            $locked->finish();
+            $locked->finish($performedAt?->isToday() ? null : $performedAt);
 
             $unit = EquipmentUnit::findOrFail($locked->equipment_unit_id);
             $target = $result === MaintenanceRecord::RESULT_OPERATIONAL

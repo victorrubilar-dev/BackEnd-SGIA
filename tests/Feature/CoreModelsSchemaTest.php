@@ -82,7 +82,7 @@ class CoreModelsSchemaTest extends TestCase
 
         $this->assertSame('II', $existing->fresh()->code);
         $this->assertSame(1, Career::where('code', 'II')->count());
-        foreach (Career::CODES as $code) {
+        foreach (array_keys(CareerSeeder::CAREERS) as $code) {
             $this->assertSame(1, Career::where('code', $code)->count());
         }
         $this->assertSame(Career::LEVEL_TECHNICIAN, Career::where('code', 'AP')->value('level'));
@@ -93,7 +93,7 @@ class CoreModelsSchemaTest extends TestCase
     {
         $this->expectException(QueryException::class);
 
-        Career::create(['name' => 'Otra', 'level' => Career::LEVEL_TECHNICIAN, 'code' => 'XX']);
+        Career::create(['name' => 'Otra', 'level' => Career::LEVEL_TECHNICIAN, 'code' => 'X1']);
     }
 
     public function test_career_user_pivot(): void

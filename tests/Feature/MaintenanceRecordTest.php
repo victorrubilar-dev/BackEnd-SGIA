@@ -70,7 +70,7 @@ class MaintenanceRecordTest extends TestCase
 
         $this->approveChecklist($id, ['repair_cost' => 15000, 'spare_parts_used' => 'Fuente de poder', 'rev_c_approved' => null]);
 
-        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo'])
+        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo', 'activity_description' => 'Limpieza y prueba de funcionamiento'])
             ->assertOk()
             ->assertJsonPath('data.status', 'finalizada')
             ->assertJsonPath('data.result', 'operativo')
@@ -101,7 +101,7 @@ class MaintenanceRecordTest extends TestCase
             'external_supplier_id' => $supplier->id,
         ])->assertCreated()->assertJsonPath('data.external_supplier.id', $supplier->id)->json('data.id');
 
-        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'baja'])
+        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'baja', 'activity_description' => 'Limpieza y prueba de funcionamiento'])
             ->assertOk()->assertJsonPath('data.result', 'baja')->assertJsonPath('data.equipment_unit.status', 'dado_de_baja');
 
         $this->assertNull($unit->fresh()->next_maintenance_at);
@@ -114,24 +114,24 @@ class MaintenanceRecordTest extends TestCase
         $unit = $this->unit();
         $id = $this->postJson("/api/equipment-units/{$unit->id}/maintenance-records", ['maintenance_type' => 'preventiva'])->json('data.id');
 
-        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo'])
+        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo', 'activity_description' => 'Limpieza y prueba de funcionamiento'])
             ->assertStatus(422)->assertJsonValidationErrors('checklist');
 
         // REV-C rechazada (no nula) también bloquea.
         $this->approveChecklist($id, ['rev_c_approved' => false]);
-        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo'])
+        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo', 'activity_description' => 'Limpieza y prueba de funcionamiento'])
             ->assertStatus(422)->assertJsonValidationErrors('checklist');
 
         $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'otro'])
             ->assertStatus(422)->assertJsonValidationErrors('result');
 
         $this->approveChecklist($id, ['rev_c_approved' => true]);
-        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo'])->assertOk();
+        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo', 'activity_description' => 'Limpieza y prueba de funcionamiento'])->assertOk();
 
         // Finalizada: no se edita ni se vuelve a cerrar.
         $this->patchJson("/api/maintenance-records/{$id}", ['technical_notes' => 'x'])
             ->assertStatus(422)->assertJsonValidationErrors('status');
-        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo'])
+        $this->postJson("/api/maintenance-records/{$id}/finish", ['result' => 'operativo', 'activity_description' => 'Limpieza y prueba de funcionamiento'])
             ->assertStatus(422)->assertJsonPath('allowed_transitions', []);
         $this->postJson("/api/maintenance-records/{$id}/cancel")->assertStatus(422);
     }
@@ -258,7 +258,7 @@ class MaintenanceRecordTest extends TestCase
         $this->getJson("/api/maintenance-records/{$record->id}")->assertOk();
         $this->postJson("/api/equipment-units/{$unit->id}/maintenance-records", ['maintenance_type' => 'preventiva'])->assertForbidden();
         $this->patchJson("/api/maintenance-records/{$record->id}", ['technical_notes' => 'x'])->assertForbidden();
-        $this->postJson("/api/maintenance-records/{$record->id}/finish", ['result' => 'baja'])->assertForbidden();
+        $this->postJson("/api/maintenance-records/{$record->id}/finish", ['result' => 'baja', 'activity_description' => 'Limpieza y prueba de funcionamiento'])->assertForbidden();
         $this->postJson("/api/maintenance-records/{$record->id}/cancel")->assertForbidden();
     }
 
@@ -300,5 +300,84 @@ class MaintenanceRecordTest extends TestCase
         $this->actingAsRole(User::ROLE_DIRECTOR);
         $this->getJson('/api/maintenance-records/summary?from=2025-05-01&to=2025-01-01')->assertUnprocessable()->assertJsonValidationErrors('to');
         $this->getJson('/api/maintenance-records/summary?year=abc')->assertUnprocessable()->assertJsonValidationErrors('year');
+    }
+
+    public function test_finish_requires_activity_and_accepts_performed_date(): void
+    {
+        $this->actingAsRole(User::ROLE_WAREHOUSE);
+        $unit = $this->unit(['maintenance_frequency_months' => 6]);
+        $record = MaintenanceRecord::factory()->create(['equipment_unit_id' => $unit->id, 'status' => 'en_curso', 'started_at' => now()->subDays(10)]);
+
+        $this->postJson("/api/maintenance-records/{$record->id}/finish", ['result' => 'baja'])
+            ->assertUnprocessable()->assertJsonValidationErrors('activity_description');
+        $this->postJson("/api/maintenance-records/{$record->id}/finish", ['result' => 'baja', 'activity_description' => 'x', 'performed_at' => now()->addDay()->toDateString()])
+            ->assertUnprocessable()->assertJsonValidationErrors('performed_at');
+        $this->postJson("/api/maintenance-records/{$record->id}/finish", ['result' => 'baja', 'activity_description' => 'x', 'performed_at' => now()->subDays(11)->toDateString()])
+            ->assertUnprocessable()->assertJsonValidationErrors('performed_at');
+
+        $this->approveChecklist($record->id, ['purchase_order_number' => 'OC-77']);
+        $performed = now()->subDays(3)->toDateString();
+        $this->postJson("/api/maintenance-records/{$record->id}/finish", [
+            'result' => 'operativo', 'activity_description' => 'Cambio de fusible y prueba de presión', 'performed_at' => $performed,
+        ])->assertOk()
+            ->assertJsonPath('data.activity_description', 'Cambio de fusible y prueba de presión')
+            ->assertJsonPath('data.purchase_order_number', 'OC-77');
+
+        $unit->refresh();
+        $this->assertSame($performed, $record->fresh()->finished_at->toDateString());
+        $this->assertSame($performed, $unit->last_maintenance_at->toDateString());
+        $this->assertSame(now()->subDays(3)->addMonthsNoOverflow(6)->toDateString(), $unit->next_maintenance_at->toDateString());
+    }
+
+    public function test_historical_record_is_finished_without_changing_unit_status(): void
+    {
+        $user = $this->actingAsRole(User::ROLE_WAREHOUSE);
+        $unit = $this->unit(['maintenance_frequency_months' => 12], ['status' => 'prestado', 'last_maintenance_at' => '2025-02-12']);
+        $supplier = Supplier::factory()->create();
+        $url = "/api/equipment-units/{$unit->id}/maintenance-records/history";
+
+        $this->postJson($url, ['maintenance_type' => 'preventiva', 'performed_at' => now()->addDay()->toDateString()])
+            ->assertUnprocessable()->assertJsonValidationErrors(['performed_at', 'activity_description']);
+        $this->postJson($url, ['maintenance_type' => 'calibracion', 'execution_mode' => 'externa', 'performed_at' => '2024-01-24', 'activity_description' => 'x'])
+            ->assertUnprocessable()->assertJsonValidationErrors('external_supplier_id');
+
+        // Más antigua que la última: no mueve las fechas de la unidad.
+        $this->postJson($url, [
+            'maintenance_type' => 'calibracion', 'execution_mode' => 'externa', 'external_supplier_id' => $supplier->id,
+            'performed_at' => '2024-01-24', 'activity_description' => 'Calibración de manómetro', 'purchase_order_number' => '4500123', 'repair_cost' => 85000,
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'finalizada')
+            ->assertJsonPath('data.result', 'operativo')
+            ->assertJsonPath('data.responsible_id', $user->id)
+            ->assertJsonPath('data.purchase_order_number', '4500123')
+            ->assertJsonPath('data.equipment_unit.status', 'prestado');
+        $this->assertSame('2025-02-12', $unit->fresh()->last_maintenance_at->toDateString());
+
+        // La más reciente sí actualiza la última y la próxima.
+        $this->postJson($url, ['maintenance_type' => 'preventiva', 'performed_at' => '2026-01-20', 'activity_description' => 'Revisión visual y limpieza'])
+            ->assertCreated()->assertJsonPath('data.execution_mode', 'medios_propios');
+        $unit->refresh();
+        $this->assertSame('prestado', $unit->status);
+        $this->assertSame('2026-01-20', $unit->last_maintenance_at->toDateString());
+        $this->assertSame('2027-01-20', $unit->next_maintenance_at->toDateString());
+
+        $this->actingAsRole(User::ROLE_DIRECTOR);
+        $this->postJson($url, ['maintenance_type' => 'preventiva', 'performed_at' => '2026-01-20', 'activity_description' => 'x'])->assertForbidden();
+    }
+
+    public function test_summary_counts_due_units_by_career(): void
+    {
+        $career = Career::firstOrCreate(['code' => 'IAR'], ['name' => 'Ingeniería en Automatización y Robótica', 'level' => 'profesional']);
+        $past = now()->subDay();
+        $this->unit(['career_id' => $career->id], ['next_maintenance_at' => $past]);
+        $this->unit(['career_id' => $career->id], ['next_maintenance_at' => $past, 'status' => 'en_reparacion']);
+        $this->unit(['career_id' => $career->id], ['next_maintenance_at' => now()->addMonth()]);
+        $this->unit(['career_id' => null], ['next_maintenance_at' => $past]);
+        $this->actingAsRole(User::ROLE_DIRECTOR);
+
+        $data = $this->getJsonSummary('?year=2099');
+        $this->assertSame(1, collect($data['careers'])->firstWhere('code', 'IAR')['due']);
+        $this->assertSame(1, collect($data['careers'])->firstWhere('name', 'Sin carrera')['due']);
+        $this->assertGreaterThanOrEqual(2, $data['total']['due']);
     }
 }

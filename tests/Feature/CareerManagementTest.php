@@ -30,7 +30,7 @@ class CareerManagementTest extends TestCase
             ->assertCreated()->assertJsonPath('data.code', 'IC');
         $this->postJson('/api/careers', ['name' => 'Cod B', 'level' => 'tecnico', 'code' => 'IC'])
             ->assertStatus(422)->assertJsonValidationErrors('code');
-        $this->postJson('/api/careers', ['name' => 'Cod C', 'level' => 'tecnico', 'code' => 'ZZ'])
+        $this->postJson('/api/careers', ['name' => 'Cod C', 'level' => 'tecnico', 'code' => 'Z1'])
             ->assertStatus(422)->assertJsonValidationErrors('code');
     }
 

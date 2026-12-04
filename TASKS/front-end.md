@@ -59,6 +59,14 @@ Auditoría de seguridad (`docs/auditoria-seguridad.md`, H-01, H-03, H-07, H-08, 
 - Un filtro con arreglo en la query (`?status[]=a`) responde **422** con `errors`.
 - Las respuestas de la API llevan `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`.
 
+### A9. Carreras de las tres áreas, con área y pañol sugerido — Pronto (2026-12-03)
+Plan en `docs/panol-por-carrera.md`. Hecho en el backend:
+- `CareerResource` agrega `area` (una de `Informática, Ciberseguridad y Telecomunicaciones`, `Diseño e Industria Digital`, `Automatización, Electrónica y Robótica`, o `null`) y `storeroom_id` (pañol sugerido o `null`).
+- `POST/PATCH /api/careers` (`AD-01`) aceptan `area` y `storeroom_id`; `code` ya no es una lista fija: 2 o 3 letras mayúsculas (`II`, `IAR`, `DDW`). Al crear una carrera con código se crean sus secuenciadores de códigos de barra.
+- `CareerSeeder` carga las 16 carreras reales de las tres áreas (las existentes conservan su nombre).
+
+Pendiente en el frontend: columna y selectores «Área» y «Pañol sugerido» en Administración → Catálogos → Carreras, y rellenar el pañol con el de la carrera en la solicitud del profesor (web y móvil); hecho en web y móvil el 2026-12-03, junto con la confirmación al cambiar el pañol. `POST /api/loans/requests` ya acepta como `location_id` una sala o taller de **cualquier** pañol: el selector de sala busca entre todas (`GET /api/locations?search=`).
+
 ## B. Cambios que vienen (rework)
 
 Avisar al frontend **antes** de aplicarlos; ninguno está hecho todavía.
@@ -284,7 +292,7 @@ Estas recomendaciones son del lado cliente y evitan sobrecargar la API o dejar a
 
 - Rutas nuevas (`DIR-01`, `AD-01`; `PAN-01` y `PRO-01` → `403`): `GET /api/chart-templates`, `GET/POST /api/me/charts`, `PUT /api/me/charts/positions`, `GET/PATCH/DELETE /api/me/charts/{id}`. Un gráfico de otro usuario responde `404`.
 - `ChartTemplateResource`: `id`, `code`, `name`, `description`, `visualization_type` (`bar`|`line`|`pie`|`kpi`), y la consulta por defecto `chart_type`, `entity`, `metric`, `group_by`, `period` (nulos en las genéricas `bar`, `line`, `pie`, `kpi`). Plantillas con consulta: `loans_trend`, `loans_by_status`, `top_supplies`, `equipment_by_condition`, `usage_by_career`, `top_teachers`, `alerts_by_criticality`, `maintenance_by_type`, `equipment_by_category`, `alerts_trend`, `maintenance_trend` y, en área polar (`chart_type: POLAR_AREA`, `visualization_type: pie`), `supplies_by_career`, `loans_by_subject`, `equipment_by_location`.
-- `UserChartResource`: `id`, `user_id`, `chart_template_id`, `template`, `custom_title`, `type` (`BAR`|`LINE`|`DOUGHNUT`|`POLAR_AREA`|`GAUGE`; `GAUGE` es velocímetro: parte del total de la categoría mayor), `position` (1–5), `entity`, `metric`, `group_by` (null = serie en el tiempo), `period` (`TimeRange`), `date_from`, `date_to` (solo con `CUSTOM`), `is_active`, `metric_input` (objeto listo para `customMetric(input:)` de `POST /api/metrics`), fechas.
+- `UserChartResource`: `id`, `user_id`, `chart_template_id`, `template`, `custom_title`, `type` (`BAR`|`HORIZONTAL_BAR`|`LINE`|`DOUGHNUT`|`PIE`|`POLAR_AREA`|`TREEMAP`|`GAUGE`; `GAUGE` es velocímetro: parte del total de la categoría mayor; el tipo solo cambia el dibujo, nunca los datos), `position` (1–5), `entity`, `metric`, `group_by` (null = serie en el tiempo), `period` (`TimeRange`), `date_from`, `date_to` (solo con `CUSTOM`), `is_active`, `metric_input` (objeto listo para `customMetric(input:)` de `POST /api/metrics`), fechas.
 - **Plantillas de dashboard con nombre** (`DashboardTemplateResource`: `id`, `name`, `description`, `charts_count`, `max_charts` = 9, fechas): `GET/POST /api/me/dashboard-templates`, `GET/PATCH/DELETE .../{id}`. `UserChartResource` suma `dashboard_template_id` (`null` = panel principal). Los gráficos se agregan con `POST /api/me/charts {dashboard_template_id}`, se listan con `GET /api/me/charts?dashboard_template_id=N` y se reordenan con `PUT /api/me/charts/positions {dashboard_template_id, positions}`. Máximo 9 gráficos por plantilla (y 9 en el panel principal); el mismo gráfico puede estar en plantillas distintas; un gráfico no cambia de plantilla (`422`).
 - `POST /api/me/charts`: solo `chart_template_id` es obligatorio; lo que no se envía se hereda de la plantilla (`custom_title` = nombre de la plantilla; `position` = primera libre). Con una plantilla genérica hay que enviar `entity`, `metric` y `period` (y `type` en `kpi`). Un usuario no puede tener dos gráficos iguales (mismos `type`, `entity`, `metric`, `group_by`, `period`, `date_from` y `date_to`; el título no cuenta y los ocultos también valen): `422` en `chart`. El panel web asocia cada gráfico a la plantilla cuya consulta coincide con la elegida y, si es una consulta propia, a la genérica de su forma; las sugerencias del menú de configuración son estas plantillas.
 - `422`: posición fuera de 1–5 u ocupada, sexto gráfico (todo en `position`), `entity`/`metric`/`period`/`type` fuera de los enums, `group_by` no válido para la entidad, `CUSTOM` sin `date_from`, `user_id` en el `PATCH`.
@@ -593,3 +601,14 @@ Sin cambios de contrato. `POST /api/invoices/scan`, `POST /api/invoice-intakes` 
 ## OCR con fotos reales (`docs/plan-pruebas-ocr.md` del backend)
 
 Sin cambios de contrato. `supplier_name` ahora trae el nombre **registrado** del proveedor cuando se reconoce por RUT o nombre (junto con `supplier_id`), y `invoice_number` queda `null` si el documento es una orden de compra. Un ítem puede traer la cantidad deducida (total ÷ precio) cuando no se lee.
+
+## Ficha de registro de mantenimiento (diciembre 2026, `docs/mantenciones-por-carrera.md` decisiones 12–15)
+- `MaintenanceRecord` suma `activity_description` (qué se le hizo, en palabras) y `purchase_order_number` (OC del servicio). Ambos editables en `PATCH /api/maintenance-records/{id}`.
+- **Rompe:** `POST /api/maintenance-records/{id}/finish` exige `activity_description` (`422` si falta). Acepta `performed_at` (fecha de realización, entre el inicio y hoy).
+- Nuevo `POST /api/equipment-units/{id}/maintenance-records/history` (`PAN-01`): mantención pasada ya finalizada, sin cambiar el estado de la unidad.
+- `GET /api/maintenance-records/summary`: cada carrera y el total suman `due` (faltantes: unidades con mantención vencida, no en taller ni de baja).
+- La hoja de vida PDF de la unidad lista las mantenciones como la ficha en papel: fecha de realización, tipo, actividad realizada, empresa (o «Interno»), OC, costo y estado.
+
+## Foto opcional de productos en fichas y PDF (diciembre 2026)
+- Sin cambios de contrato: la foto de `POST /api/products/{id}/photo` (opcional, cualquier tipo) ahora sale en la ficha técnica PDF del producto y en la hoja de vida PDF de cada unidad. Sin foto, los PDF quedan como antes.
+

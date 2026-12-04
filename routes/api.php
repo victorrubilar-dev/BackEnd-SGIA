@@ -413,6 +413,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
     Route::middleware('role:PAN-01')->group(function () {
         Route::post('/equipment-units/{equipmentUnit}/maintenance-records', [MaintenanceRecordController::class, 'store']);
+        Route::post('/equipment-units/{equipmentUnit}/maintenance-records/history', [MaintenanceRecordController::class, 'storeHistorical']);
         Route::patch('/maintenance-records/{maintenanceRecord}', [MaintenanceRecordController::class, 'update']);
         Route::post('/maintenance-records/{maintenanceRecord}/finish', [MaintenanceRecordController::class, 'finish']);
         Route::post('/maintenance-records/{maintenanceRecord}/cancel', [MaintenanceRecordController::class, 'cancel']);

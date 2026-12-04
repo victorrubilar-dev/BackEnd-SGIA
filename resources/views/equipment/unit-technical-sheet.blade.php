@@ -14,6 +14,8 @@
 @section('foot', 'Unidad #'.$unit->id.' · Uso interno de las carreras técnicas')
 
 @section('content')
+    @include('pdf.partials.photo', ['photo' => $photo, 'name' => $product->name])
+
     <h2>Unidad</h2>
     <table class="kv">
         <tr>
@@ -76,17 +78,17 @@
         <p class="empty">La unidad no registra mantenciones.</p>
     @else
         <table class="list">
-            <thead><tr><th style="width: 13%">Tipo</th><th style="width: 15%">Modalidad</th><th>Responsable</th><th style="width: 11%">Inicio</th><th style="width: 11%">Término</th><th style="width: 15%">Estado</th><th style="width: 11%" class="num">Costo</th></tr></thead>
+            <thead><tr><th style="width: 11%">Realizada</th><th style="width: 11%">Tipo</th><th>Actividad realizada</th><th style="width: 16%">Empresa</th><th style="width: 10%">OC</th><th style="width: 10%" class="num">Costo</th><th style="width: 12%">Estado</th></tr></thead>
             <tbody>
                 @foreach ($unit->maintenanceRecords as $record)
                     <tr>
+                        <td class="nowrap">{{ ($record->finished_at ?? $record->started_at)?->format('d-m-Y') }}@if (! $record->finished_at)<span class="sub">en curso</span>@endif</td>
                         <td>{{ \App\Support\PdfLabels::label($record->maintenance_type) }}</td>
-                        <td>{{ \App\Support\PdfLabels::label($record->execution_mode) }}</td>
-                        <td>{{ $record->responsible?->name ?? '—' }}</td>
-                        <td class="nowrap">{{ $record->started_at?->format('d-m-Y') }}</td>
-                        <td class="nowrap">{{ $record->finished_at?->format('d-m-Y') ?? '—' }}</td>
-                        <td>@include('pdf.partials.status', ['value' => $record->status])@if ($record->result)<span class="sub">{{ \App\Support\PdfLabels::label($record->result) }}</span>@endif</td>
+                        <td>{{ $record->activity_description ?? $record->technical_notes ?? '—' }}</td>
+                        <td>{{ $record->externalSupplier?->name ?? 'Interno' }}</td>
+                        <td>{{ $record->purchase_order_number ?? '—' }}</td>
                         <td class="num">${{ number_format((float) $record->repair_cost, 0, ',', '.') }}</td>
+                        <td>@include('pdf.partials.status', ['value' => $record->status])@if ($record->result)<span class="sub">{{ \App\Support\PdfLabels::label($record->result) }}</span>@endif</td>
                     </tr>
                 @endforeach
             </tbody>

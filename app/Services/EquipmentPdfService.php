@@ -37,6 +37,7 @@ class EquipmentPdfService
 
         return $this->render(view('equipment.technical-sheet', [
             'product' => $product,
+            'photo' => $this->imageDataUri($product->photo_path),
             'units' => $product->units()->with('cajon.location')->orderBy('id')->limit(200)->get(),
             'unitsTotal' => $product->units()->count(),
             'reports' => $reports,
@@ -104,7 +105,7 @@ class EquipmentPdfService
             'product.category',
             'cajon.location.storeroom',
             'loanItems.loan',
-            'maintenanceRecords.responsible',
+            'maintenanceRecords' => fn ($q) => $q->with('externalSupplier')->orderBy('started_at')->orderBy('id'),
             'maintenanceDocuments' => fn ($q) => $q->current()->orderBy('document_type'),
             'incidentReports' => fn ($q) => $this->visibleReports($q, $viewer),
         ]);
@@ -120,6 +121,7 @@ class EquipmentPdfService
 
         return view('equipment.unit-technical-sheet', [
             'unit' => $unit,
+            'photo' => $this->imageDataUri($unit->product?->photo_path),
             'ownReportsOnly' => $viewer !== null && ! $viewer->can('viewAny', IncidentReport::class),
         ]);
     }

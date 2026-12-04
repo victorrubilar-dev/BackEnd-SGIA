@@ -141,7 +141,8 @@ class LoanRemoteRequestTest extends TestCase
             ->assertCreated();
     }
 
-    public function test_laboratory_must_be_a_room_or_workshop_of_the_selected_storeroom(): void
+    /** La sala es donde se hace la clase: puede ser de cualquier pañol, pero debe ser sala o taller. */
+    public function test_laboratory_must_be_a_room_or_workshop_of_any_storeroom(): void
     {
         Sanctum::actingAs($this->teacher);
         $otherStoreroom = Storeroom::factory()->create();
@@ -150,12 +151,14 @@ class LoanRemoteRequestTest extends TestCase
         $bodega = Location::factory()->create(['tipo' => Location::TIPO_BODEGA, 'storeroom_id' => $this->storeroom->id]);
         $workshop = Location::factory()->create(['tipo' => Location::TIPO_TALLER, 'storeroom_id' => $this->storeroom->id]);
 
-        foreach ([$foreign, $warehouse, $bodega] as $invalid) {
+        foreach ([$warehouse, $bodega] as $invalid) {
             $this->postJson('/api/loans/requests', $this->payload(['location_id' => $invalid->id]))
                 ->assertStatus(422)->assertJsonValidationErrors('location_id');
         }
 
         $this->postJson('/api/loans/requests', $this->payload(['location_id' => $workshop->id]))->assertCreated();
+        $this->postJson('/api/loans/requests', $this->payload(['location_id' => $foreign->id]))
+            ->assertCreated()->assertJsonPath('data.storeroom_id', $this->storeroom->id);
     }
 
     public function test_old_clients_with_only_time_block_and_room_keep_working(): void

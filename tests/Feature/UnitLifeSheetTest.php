@@ -10,6 +10,7 @@ use App\Models\Location;
 use App\Models\MaintenanceRecord;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\EquipmentPdfService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -114,7 +115,10 @@ class UnitLifeSheetTest extends TestCase
         ]);
         $loan = Loan::factory()->processed()->create(['borrower_name' => 'Docente Prestatario']);
         LoanItem::create(['loan_id' => $loan->id, 'product_id' => $product->id, 'name' => 'x', 'quantity' => 1])->units()->attach($unit->id);
-        MaintenanceRecord::factory()->create(['equipment_unit_id' => $unit->id, 'maintenance_type' => 'calibracion']);
+        MaintenanceRecord::factory()->create([
+            'equipment_unit_id' => $unit->id, 'maintenance_type' => 'calibracion',
+            'activity_description' => 'Ajuste de cero en canal 1', 'purchase_order_number' => 'OC-4521',
+        ]);
         IncidentReport::factory()->create(['product_id' => $product->id, 'equipment_unit_id' => $unit->id, 'title' => 'Falla en canal 2']);
 
         Sanctum::actingAs($this->teacher);
@@ -122,6 +126,9 @@ class UnitLifeSheetTest extends TestCase
         $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
         $this->assertStringStartsWith('%PDF', $response->getContent());
         $this->assertStringContainsString('hoja-de-vida-EQP-IC-000654.pdf', $response->headers->get('Content-Disposition'));
+        $text = $this->pdfText($response->getContent());
+        $this->assertStringContainsString('Ajuste de cero en canal 1', $text);
+        $this->assertStringContainsString('OC-4521', $text);
 
         $this->getJson('/api/equipment-units/999999/technical-sheet')->assertNotFound();
     }
@@ -134,5 +141,28 @@ class UnitLifeSheetTest extends TestCase
         $response = $this->get("/api/equipment/{$unit->product_id}/technical-sheet")->assertOk();
 
         $this->assertStringStartsWith('%PDF', $response->getContent());
+    }
+
+    public function test_sheets_include_the_optional_product_photo_for_any_type(): void
+    {
+        $insumo = Product::factory()->create(['type' => 'insumo', 'name' => 'Cable UTP Cat6']);
+        $equipo = Product::factory()->create(['name' => 'Calibrador de presión']);
+        $unit = EquipmentUnit::factory()->create(['product_id' => $equipo->id]);
+        $pdf = app(EquipmentPdfService::class);
+        Sanctum::actingAs($this->warehouse);
+
+        // Sin foto: las fichas se generan igual y sin imagen.
+        $this->assertStringNotContainsString('data:image', $pdf->unitTechnicalSheetView($unit)->render());
+        $this->assertStringNotContainsString('/Subtype /Image', $this->get("/api/equipment/{$insumo->id}/technical-sheet")->assertOk()->getContent());
+
+        foreach ([$insumo, $equipo] as $product) {
+            $path = "products/photos/{$product->id}.png";
+            Storage::disk('local')->put($path, UploadedFile::fake()->image('foto.png', 40, 40)->getContent());
+            $product->forceFill(['photo_path' => $path])->save();
+        }
+
+        $this->assertStringContainsString('data:image/png;base64', $pdf->unitTechnicalSheetView($unit->fresh())->render());
+        $this->assertStringContainsString('/Subtype /Image', $this->get("/api/equipment/{$insumo->id}/technical-sheet")->assertOk()->getContent());
+        $this->assertStringContainsString('/Subtype /Image', $this->get("/api/equipment-units/{$unit->id}/technical-sheet")->assertOk()->getContent());
     }
 }

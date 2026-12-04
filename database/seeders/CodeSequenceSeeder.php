@@ -12,7 +12,7 @@ class CodeSequenceSeeder extends Seeder
     public function run(): void
     {
         foreach (CodeSequence::PREFIXES as $prefix => $name) {
-            foreach (Career::CODES as $career) {
+            foreach (Career::whereNotNull('code')->pluck('code') as $career) {
                 CodeSequence::firstOrCreate(
                     ['prefix' => $prefix, 'career' => $career],
                     ['name' => $name, 'current_index' => 0]

@@ -78,7 +78,8 @@ class StoreLoanRequest extends FormRequest
     }
 
     /**
-     * El laboratorio debe ser una sala o un taller del pañol indicado.
+     * La sala de la clase debe ser una sala o un taller; puede ser de cualquier pañol, porque es donde se usa el
+     * material, no donde se guarda (`docs/panol-por-carrera.md`, D4).
      */
     private function laboratoryRule(): Closure
     {
@@ -91,8 +92,6 @@ class StoreLoanRequest extends FormRequest
 
             if (! in_array($location->tipo, [Location::TIPO_SALA, Location::TIPO_TALLER], true)) {
                 $fail('El laboratorio debe ser una sala o un taller.');
-            } elseif ($this->filled('storeroom_id') && $location->storeroom_id !== $this->integer('storeroom_id')) {
-                $fail('El laboratorio no pertenece al pañol indicado.');
             }
         };
     }

@@ -21,6 +21,8 @@ class CareerResource extends JsonResource
             'code' => $this->code,
             'level' => $this->level,
             'level_label' => $this->levelLabel(),
+            'area' => $this->resource->area,
+            'storeroom_id' => $this->resource->storeroom_id,
             'created_by' => $this->created_by,
             'updated_by' => $this->updated_by,
             'created_at' => $this->created_at?->toIso8601String(),

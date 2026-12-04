@@ -7,6 +7,7 @@ use App\Http\Requests\CancelMaintenanceRecordRequest;
 use App\Http\Requests\Export\ExportMaintenanceRecordsRequest;
 use App\Http\Requests\FinishMaintenanceRecordRequest;
 use App\Http\Requests\MaintenanceSummaryRequest;
+use App\Http\Requests\StoreHistoricalMaintenanceRecordRequest;
 use App\Http\Requests\StoreMaintenanceRecordRequest;
 use App\Http\Requests\UpdateMaintenanceRecordRequest;
 use App\Http\Resources\MaintenanceRecordResource;
@@ -97,6 +98,16 @@ class MaintenanceRecordController extends Controller
     }
 
     /**
+     * POST /api/equipment-units/{equipmentUnit}/maintenance-records/history — mantención ya realizada (ficha en papel).
+     */
+    public function storeHistorical(StoreHistoricalMaintenanceRecordRequest $request, EquipmentUnit $equipmentUnit, MaintenanceRecordService $maintenance): JsonResponse
+    {
+        $record = $maintenance->recordHistorical($equipmentUnit, $request->validated(), $request->user());
+
+        return (new MaintenanceRecordResource($this->loadDetail($record)))->response()->setStatusCode(201);
+    }
+
+    /**
      * GET /api/maintenance-records/{maintenanceRecord}
      */
     public function show(MaintenanceRecord $maintenanceRecord): MaintenanceRecordResource
@@ -125,7 +136,9 @@ class MaintenanceRecordController extends Controller
             $maintenanceRecord,
             $request->string('result')->toString(),
             $request->input('technical_notes'),
-            $request->user()
+            $request->user(),
+            $request->string('activity_description')->toString(),
+            $request->date('performed_at'),
         );
 
         return new MaintenanceRecordResource($this->loadDetail($maintenanceRecord));

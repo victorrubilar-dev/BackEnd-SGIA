@@ -12,7 +12,7 @@ Especificación de `POST /api/loans/requests` y sus lecturas: el profesor (`PRO-
 | Fecha de la actividad | `loan_date` (alias `fecha`) | Obligatorio, `AAAA-MM-DD`, hoy o futura. |
 | Hora de inicio | `start_time` | Obligatorio, `HH:MM` (24 h). |
 | Hora de término | `end_time` | Obligatorio, `HH:MM`, estrictamente posterior a `start_time`. |
-| Laboratorio | `location_id` | Obligatorio; debe existir en `locations`, ser de tipo `sala` o `taller` y pertenecer al pañol indicado. |
+| Sala de la clase | `location_id` | Obligatorio; debe existir en `locations` y ser de tipo `sala` o `taller`, de **cualquier** pañol: es donde se usa el material, no donde se guarda (`docs/panol-por-carrera.md`, D4). |
 | Pañol | `storeroom_id` | Obligatorio; debe existir en `storerooms`. Es el pañol que prepara la solicitud. |
 | Insumos | `items[].product_id`, `items[].quantity` | Mínimo 1 ítem; `product_id` único dentro de la solicitud; `quantity` entero ≥ 1. El producto debe existir, estar activo y tener stock suficiente. |
 | Vencimiento | `due_date` | Opcional; no anterior a `loan_date` (por defecto, la misma fecha). |

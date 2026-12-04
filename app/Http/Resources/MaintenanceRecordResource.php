@@ -39,6 +39,8 @@ class MaintenanceRecordResource extends JsonResource
             'repair_cost' => $this->repair_cost,
             'spare_parts_used' => $this->spare_parts_used,
             'technical_notes' => $this->technical_notes,
+            'activity_description' => $this->activity_description,
+            'purchase_order_number' => $this->purchase_order_number,
             'status' => $this->status,
             'result' => $this->result,
             'allowed_transitions' => MaintenanceRecordStateMachine::allowedFrom((string) $this->status),

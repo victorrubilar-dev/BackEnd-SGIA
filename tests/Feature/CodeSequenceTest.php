@@ -54,7 +54,7 @@ class CodeSequenceTest extends TestCase
         }
 
         $this->expectException(QueryException::class);
-        CodeSequence::create(['name' => 'x', 'prefix' => 'INS', 'career' => 'ZZ']);
+        CodeSequence::create(['name' => 'x', 'prefix' => 'INS', 'career' => 'z1']);
     }
 
     public function test_for_product_picks_prefix_by_type_and_requires_career_with_code(): void

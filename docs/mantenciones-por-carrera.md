@@ -52,6 +52,17 @@
 
 Implementación de la revisión: `maintenance-career-list.tsx` reemplaza a `maintenance-career-grid.tsx`; la bandeja pierde el selector de carrera y junta «Tipo y ejecución» en una columna (tipo arriba; modalidad y responsable o proveedor debajo) para caber junto a la lista a 1280 × 720 con el menú abierto. Prueba real 32/32 (PAN-01 y DIR-01): filas iguales a Postgres, filtros por carrera, sin `bg-/text-warn|ok` en la lista ni en las cifras, tabla sin desplazamiento lateral a 1280 px, 390 px en oscuro y teclado.
 
+## Ficha de registro de mantenimiento (2026-12-04)
+
+**Estado: implementado.** Origen: la «Ficha de registro de mantenimiento de equipo» en papel (ej. Calibrador de Presión 3, Automatización): una ficha por unidad con fecha de realización, preventivo/correctivo, actividad (hoy en siglas: REV-A, REV-C, PRFG), empresa, OC y costo. Las siglas se olvidan con el tiempo.
+
+| # | Decisión (la 12 reemplaza la 8 en la barra) |
+|---|---|
+| 12 | **Colores de la barra «Por carrera»:** en curso amarillo (`warn`), finalizadas verde (`ok`), faltantes rojo (`danger`); anuladas siguen en gris. Lo pidió el área tras la revisión compacta. |
+| 13 | **Faltantes** = unidades de la carrera con `next_maintenance_at` vencida que no están en taller ni dadas de baja (`due` en `summary`). Estado actual: no lo filtra el año. |
+| 14 | **Actividad realizada:** `activity_description`, texto libre obligatorio al finalizar. Se ve en el historial de la unidad y en la hoja de vida PDF. También `purchase_order_number` (OC) y la **fecha de realización** (`performed_at`, por defecto hoy) al cerrar. |
+| 15 | **Registro histórico:** `POST /api/equipment-units/{id}/maintenance-records/history` pasa al sistema las filas de la ficha en papel ya finalizadas, sin tocar el estado de la unidad; solo la más reciente mueve la última/próxima mantención. |
+
 ## Fuera de alcance
 
 - Filtrar por carrera las unidades vencidas (`GET /api/equipment-units?maintenance_due=1` no filtra por carrera).

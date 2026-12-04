@@ -96,7 +96,7 @@ class ResourceContractTest extends TestCase
         $location = Location::factory()->create();
         $this->assertKeys(LocationResource::class, $location, explode(',', 'building,cajon,code,created_at,created_by,descripcion,floor,id,map_height_cm,map_width_cm,nombre,sala,storeroom_id,tipo,updated_at,updated_by'));
         $this->assertKeys(CajonResource::class, Cajon::factory()->create(['location_id' => $location->id]), explode(',', 'barcode,codigo,created_at,created_by,descripcion,estante_id,id,lleno,location_id,updated_at,updated_by'));
-        $this->assertKeys(CareerResource::class, Career::factory()->create(), explode(',', 'code,created_at,created_by,id,level,level_label,is_active,name,updated_at,updated_by'));
+        $this->assertKeys(CareerResource::class, Career::factory()->create(), explode(',', 'area,code,created_at,created_by,id,level,level_label,is_active,name,storeroom_id,updated_at,updated_by'));
     }
 
     public function test_budget_and_invoice_intake_resources(): void
@@ -192,7 +192,7 @@ class ResourceContractTest extends TestCase
     public function test_maintenance_resources(): void
     {
         $record = MaintenanceRecord::factory()->create();
-        $this->assertKeys(MaintenanceRecordResource::class, $record, explode(',', 'allowed_transitions,applies_recf,checklist_complete,created_at,created_by,equipment_unit_id,execution_mode,external_supplier_id,finished_at,id,incident_report_id,maintenance_type,pfg_approved,repair_cost,requires_additional_maintenance,responsible_id,result,rev_a_approved,rev_b_approved,rev_c_approved,spare_parts_used,started_at,status,technical_notes,updated_at,updated_by'));
+        $this->assertKeys(MaintenanceRecordResource::class, $record, explode(',', 'allowed_transitions,applies_recf,checklist_complete,created_at,created_by,equipment_unit_id,execution_mode,external_supplier_id,finished_at,id,incident_report_id,maintenance_type,pfg_approved,repair_cost,requires_additional_maintenance,responsible_id,result,rev_a_approved,rev_b_approved,rev_c_approved,spare_parts_used,started_at,status,technical_notes,activity_description,purchase_order_number,updated_at,updated_by'));
 
         $document = MaintenanceDocument::create([
             'equipment_unit_id' => $record->equipment_unit_id,

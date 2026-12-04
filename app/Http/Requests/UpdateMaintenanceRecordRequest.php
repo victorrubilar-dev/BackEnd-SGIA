@@ -24,6 +24,8 @@ class UpdateMaintenanceRecordRequest extends FormRequest
             'repair_cost' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
             'spare_parts_used' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'technical_notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'activity_description' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'purchase_order_number' => ['sometimes', 'nullable', 'string', 'max:50'],
         ];
     }
 

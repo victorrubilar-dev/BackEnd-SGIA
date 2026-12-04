@@ -16,6 +16,8 @@
 @endphp
 
 @section('content')
+    @include('pdf.partials.photo', ['photo' => $photo, 'name' => $product->name])
+
     <h2>Datos del equipo</h2>
     <table class="kv">
         <tr>

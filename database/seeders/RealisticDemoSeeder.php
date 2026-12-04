@@ -67,7 +67,7 @@ class RealisticDemoSeeder extends Seeder
         $panolero = User::where('email', 'panol@sgia.cl')->firstOrFail();
         $password = Hash::make(config('sgia.seed_admin_password') ?? 'Admin1234!');
         $careers = Career::pluck('id', 'code');
-        $director->careers()->syncWithoutDetaching($careers->values()->all());
+        $director->careers()->syncWithoutDetaching(Career::where('area', Career::AREA_INFORMATICA)->pluck('id')->all());
 
         [$locations, $cajones] = $this->places($admin);
         $suppliers = $this->suppliers();
