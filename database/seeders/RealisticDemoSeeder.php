@@ -224,14 +224,20 @@ class RealisticDemoSeeder extends Seeder
         });
     }
 
+    /**
+     * Un presupuesto 2026 por área (el modelo lo liga a una carrera: la que representa a su área).
+     * Las otras carreras de Informática (AP, IC, ISD) descuentan del mismo presupuesto del área.
+     */
     private function budgets(User $admin, $careers)
     {
-        return collect(['AP' => 15_000_000, 'II' => 8_000_000, 'IC' => 9_000_000, 'ISD' => 12_000_000])
+        $byArea = collect(['II' => 44_000_000, 'DDW' => 12_000_000, 'IAR' => 15_000_000])
             ->map(fn ($amount, $code) => AnnualBudget::create([
                 'career_id' => $careers[$code], 'year' => 2026,
                 'initial_amount' => $amount, 'available_amount' => $amount, 'reserved_amount' => 0,
                 'created_by' => $admin->id, 'updated_by' => $admin->id,
             ]));
+
+        return $byArea->union(['AP' => $byArea['II'], 'IC' => $byArea['II'], 'ISD' => $byArea['II']]);
     }
 
     private function teachers(string $password, $careers)
@@ -353,9 +359,6 @@ class RealisticDemoSeeder extends Seeder
         $oc3 = $makeOc('systelec', 'ISD', 'IP860', now()->subDays(40)->toDateString(), 'Equipos de protección personal para talleres. Factura 20050 Systelec.', [['guantes', 50], ['gafas', 20], ['cinta', 4]], 48);
         $confirm($oc3, 'prueba3.jpeg', '20050', [['guantes', 50], ['gafas', 20], ['cinta', 4]], 33);
 
-        // Factura 1 (prueba1.jpeg): OC pendiente, sin factura. Es la que se presenta en la demostración.
-        $makeOc('electroplus', 'AP', 'OC-ELECTROPLUS-1111', now()->addDays(5)->toDateString(), 'Pilas para multímetros y kits Arduino. Factura 1111 Electroplus ($59.800).', [['aaa', 20], ['aa', 30]], 6);
-
         // OC de INACAP (prueba4 y prueba5): una en camino y otra recién emitida.
         $oc4 = $makeOc('zenner', 'AP', 'IP8344', now()->addDays(14)->toDateString(), 'Cotización 9137. Garantía 12 meses. Para taller de automatización.', [['tarjeta', 1]], 12);
         $purchases->transition($oc4, Purchase::STATUS_IN_TRANSIT);
@@ -385,7 +388,8 @@ class RealisticDemoSeeder extends Seeder
             [PurchaseRequest::STATUS_APPROVED, 'II', 'Pasta térmica para la mantención de notebooks.', [['pasta', 20]], [], [], null, 3],
             [PurchaseRequest::STATUS_SENT, 'ISD', 'Conectores RJ45 y cable UTP para el semestre.', [['utp', 200], ['rj45', 150]], ['telecomunicaciones'], [], null, 6],
             [PurchaseRequest::STATUS_QUOTED, 'IC', 'Pendrives de arranque forense.', [['pendrive', 30]], ['ciberseguridad', 'informatica'], [['ciberlab', 1.15], ['compintegral', 1.1], ['systelec', 1.2]], 1, 9],
-            [PurchaseRequest::STATUS_ORDERED, 'AP', 'Reposición de pilas AAA para multímetros.', [['aaa', 40]], ['telecomunicaciones'], [['electroplus', 1.0], ['systelec', 0.97], ['microtec', 1.05]], 0, 14],
+            // Factura 1 (prueba1.jpeg, Electroplus 1111): esta OC tiene sus mismos productos y precios; queda sin facturar para la demostración.
+            [PurchaseRequest::STATUS_ORDERED, 'AP', 'Pilas AAA y AA para multímetros y kits Arduino.', [['aaa', 20], ['aa', 30]], ['telecomunicaciones'], [['electroplus', 1.0], ['systelec', 0.97], ['microtec', 1.05]], 0, 14],
             [PurchaseRequest::STATUS_CANCELLED, 'ISD', 'Switches para ampliar el laboratorio (se posterga al próximo año).', [['switch', 4]], [], [], null, 20],
             [PurchaseRequest::STATUS_DRAFT, 'IC', 'Tarjetas microSD para el laboratorio forense (agotadas).', [['microsd', 25]], [], [], null, 0],
             [PurchaseRequest::STATUS_SENT, 'II', 'Cables HDMI y alcohol isopropílico para las salas de computación.', [['hdmi', 15], ['alcohol', 6]], ['informatica', 'diseno'], [], null, 4],
@@ -442,13 +446,18 @@ class RealisticDemoSeeder extends Seeder
             }
 
             if ($status === PurchaseRequest::STATUS_ORDERED) {
-                $chosen = $request->selectedQuotation()->with('items')->firstOrFail();
+                $chosen = $request->selectedQuotation()->with(['items', 'supplier'])->firstOrFail();
+                $orderNumber = '4500'.str_pad((string) $request->id, 6, '0', STR_PAD_LEFT);
                 $path = "purchase-requests/orders/demo-{$request->code}.pdf";
-                Storage::disk('local')->put($path, $pdf);
+                Storage::disk('local')->put($path, $this->orderPdf($orderNumber, $request->code, $chosen->supplier, $items->map(fn ($item) => [
+                    $products->firstWhere('id', $item->product_id)->name,
+                    $item->quantity,
+                    (float) $chosen->items->firstWhere('purchase_request_item_id', $item->id)?->unit_price,
+                ])->all()));
                 $purchase = Purchase::create([
                     'code' => Purchase::generateUniqueCode(), 'supplier_id' => $chosen->supplier_id, 'created_by' => $director->id,
                     'annual_budget_id' => $request->annual_budget_id, 'purchase_request_id' => $request->id,
-                    'order_number' => '4500'.str_pad((string) $request->id, 6, '0', STR_PAD_LEFT), 'order_file_path' => $path,
+                    'order_number' => $orderNumber, 'order_file_path' => $path,
                     'status' => Purchase::STATUS_PENDING, 'quotation_reference' => $request->code, 'notes' => $notes,
                     'total' => $chosen->total, 'expected_at' => now()->addDays(10)->toDateString(),
                 ]);
@@ -476,6 +485,40 @@ class RealisticDemoSeeder extends Seeder
                 }
             }
         }
+    }
+
+    /**
+     * PDF de una orden de compra de demostración (en la realidad la OC se emite fuera del sistema y se sube).
+     *
+     * @param  list<array{string, int, float}>  $rows  [producto, cantidad, precio unitario]
+     */
+    private function orderPdf(string $orderNumber, string $requestCode, Supplier $supplier, array $rows): string
+    {
+        $money = fn (float $v) => '$'.number_format($v, 0, ',', '.');
+        $lines = '';
+        $total = 0.0;
+        foreach ($rows as [$name, $qty, $price]) {
+            $total += $qty * $price;
+            $lines .= '<tr><td>'.e($name).'</td><td style="text-align:right">'.$qty.'</td>'
+                .'<td style="text-align:right">'.$money($price).'</td><td style="text-align:right">'.$money($qty * $price).'</td></tr>';
+        }
+
+        $dompdf = new Dompdf;
+        $dompdf->loadHtml('<html><body style="font-family: DejaVu Sans, sans-serif; font-size: 12px; padding: 32px;">'
+            .'<p style="margin:0;color:#555">INACAP · Sede Temuco · Área de Informática y Ciberseguridad</p>'
+            .'<h1 style="font-size: 20px; margin: 8px 0 4px;">Orden de compra N° '.e($orderNumber).'</h1>'
+            .'<p style="margin:0 0 16px;color:#555">Solicitud '.e($requestCode).' · Fecha '.now()->format('d-m-Y').'</p>'
+            .'<p style="margin:0"><strong>Proveedor:</strong> '.e($supplier->name).' · RUT '.e((string) $supplier->rut).'</p>'
+            .'<table style="width:100%; border-collapse: collapse; margin-top: 16px;" border="1" cellpadding="6">'
+            .'<tr style="background:#eee"><th style="text-align:left">Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Subtotal</th></tr>'
+            .$lines
+            .'<tr><td colspan="3" style="text-align:right"><strong>Total neto</strong></td><td style="text-align:right"><strong>'.$money($total).'</strong></td></tr>'
+            .'</table>'
+            .'<p style="margin-top: 24px; color: #888; font-size: 10px;">Documento de demostración generado por SGIA.</p>'
+            .'</body></html>');
+        $dompdf->render();
+
+        return (string) $dompdf->output();
     }
 
     /**

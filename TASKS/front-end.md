@@ -612,3 +612,9 @@ Sin cambios de contrato. `supplier_name` ahora trae el nombre **registrado** del
 ## Foto opcional de productos en fichas y PDF (diciembre 2026)
 - Sin cambios de contrato: la foto de `POST /api/products/{id}/photo` (opcional, cualquier tipo) ahora sale en la ficha técnica PDF del producto y en la hoja de vida PDF de cada unidad. Sin foto, los PDF quedan como antes.
 
+## Factura directa y presupuesto por área (diciembre 2026)
+- `InvoiceIntakeResource` suma `without_purchase` (booleano): la factura llegó sin orden de compra.
+- `POST /api/invoice-intakes` acepta `without_purchase` (prohíbe `purchase_id` y `purchase_request_code`). `POST /api/invoice-intakes/{id}/confirm` también; si se omite, vale lo guardado en el borrador. Con `true` no se asocia ninguna OC y se descuenta del presupuesto elegido aunque tenga OC pendientes (antes: `422` en `purchase_id`).
+- La carrera detectada por el OCR sin presupuesto propio usa el único presupuesto del año de su área.
+- Al subir, si el proveedor leído por el OCR tiene una sola OC asociable, el borrador ya trae esa `purchase_id` y `raw_ocr_payload.purchase_detected: true`. La web la muestra fija con «Elegir otra»; sin OC puesta, exige elegir una o «factura directa» antes de confirmar.
+- `RealisticDemoSeeder`: un presupuesto 2026 por área (ligado a II, DDW e IAR). La OC de la factura 1 (Electroplus) sale de la solicitud SC-2026-0005 con los productos y precios de la factura y un PDF de OC generado. El frontend muestra el área como nombre del presupuesto cuando la carrera la trae.

@@ -10,6 +10,7 @@ use App\Models\InvoiceIntake;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
+use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -75,6 +76,41 @@ TXT;
         Storage::disk('local')->assertExists($intake->pdf_path);
         $this->assertSame($this->admin->id, $intake->user_id);
         $this->assertSame(0, $intake->items()->count());
+    }
+
+    public function test_upload_presets_the_only_open_purchase_of_the_detected_supplier(): void
+    {
+        $supplier = Supplier::factory()->create(['name' => 'Comercial ElectroChile S.A.', 'rut' => '76.123.456-7']);
+        $a = Product::factory()->supply()->create();
+        $purchase = $this->purchaseFor([[$a, 5]], ['supplier_id' => $supplier->id]);
+        $this->purchaseFor([[$a, 5]]); // otro proveedor: no cuenta
+        Process::fake(['*pdftotext*' => Process::result(self::INVOICE_TEXT)]);
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson('/api/invoice-intakes', ['file' => UploadedFile::fake()->create('factura.pdf', 100, 'application/pdf')])
+            ->assertCreated()
+            ->assertJsonPath('data.purchase_id', $purchase->id)
+            ->assertJsonPath('data.annual_budget_id', $purchase->annual_budget_id)
+            ->assertJsonPath('data.raw_ocr_payload.purchase_detected', true);
+    }
+
+    public function test_upload_does_not_preset_a_purchase_when_the_supplier_has_several_or_the_invoice_is_direct(): void
+    {
+        $supplier = Supplier::factory()->create(['name' => 'Comercial ElectroChile S.A.', 'rut' => '76.123.456-7']);
+        $a = Product::factory()->supply()->create();
+        $one = $this->purchaseFor([[$a, 5]], ['supplier_id' => $supplier->id]);
+        Process::fake(['*pdftotext*' => Process::result(self::INVOICE_TEXT)]);
+        Sanctum::actingAs($this->admin);
+
+        $this->post('/api/invoice-intakes', [
+            'file' => UploadedFile::fake()->create('factura.pdf', 100, 'application/pdf'),
+            'annual_budget_id' => $one->annual_budget_id,
+            'without_purchase' => true,
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.purchase_id', null);
+
+        $this->purchaseFor([[$a, 2]], ['supplier_id' => $supplier->id]);
+        $this->postJson('/api/invoice-intakes', ['file' => UploadedFile::fake()->create('factura.pdf', 100, 'application/pdf')])
+            ->assertCreated()->assertJsonPath('data.purchase_id', null);
     }
 
     public function test_upload_without_ocr_still_creates_empty_draft(): void
@@ -189,6 +225,19 @@ TXT;
             'items' => [['product_id' => $supply->id, 'quantity' => 2, 'unit_price' => 1000]],
         ])->assertOk();
         $this->assertSame('498000.00', $budget->fresh()->available_amount);
+    }
+
+    public function test_detected_career_without_its_own_budget_uses_the_budget_of_its_area(): void
+    {
+        $owner = Career::factory()->create(['name' => 'Ingeniería en Informática', 'code' => 'XA', 'area' => Career::AREA_INFORMATICA]);
+        Career::factory()->create(['name' => 'Ingeniería en Ciberseguridad', 'code' => 'XB', 'area' => Career::AREA_INFORMATICA]);
+        $budget = AnnualBudget::factory()->create(['career_id' => $owner->id, 'year' => now()->year]);
+        Process::fake(['*pdftotext*' => Process::result(self::INVOICE_TEXT."\nCarrera: Ingenieria en Ciberseguridad")]);
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson('/api/invoice-intakes', [
+            'file' => UploadedFile::fake()->create('factura.pdf', 100, 'application/pdf'),
+        ])->assertCreated()->assertJsonPath('data.annual_budget_id', $budget->id);
     }
 
     public function test_ambiguous_or_missing_career_leaves_the_budget_to_be_chosen(): void
@@ -359,6 +408,50 @@ TXT;
 
         $this->postJson("/api/invoice-intakes/{$this->draft($budget)->id}/confirm", $this->confirmPayload([[$a, 5]]))
             ->assertStatus(422)->assertJsonValidationErrors('purchase_id');
+    }
+
+    public function test_direct_invoice_skips_pending_purchases_and_deducts_the_chosen_budget(): void
+    {
+        $a = Product::factory()->supply()->create();
+        $budget = AnnualBudget::factory()->create(['initial_amount' => 10_000, 'available_amount' => 10_000]);
+        $pending = $this->purchaseFor([[$a, 5]], ['annual_budget_id' => $budget->id, 'reserved_amount' => 500]);
+        Sanctum::actingAs($this->admin);
+
+        $id = $this->post('/api/invoice-intakes', [
+            'file' => UploadedFile::fake()->create('f.pdf', 10, 'application/pdf'),
+            'annual_budget_id' => $budget->id,
+            'without_purchase' => true,
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.without_purchase', true)->json('data.id');
+
+        // Mismos productos y cantidades que la OC pendiente: igual no se asocia.
+        $this->postJson("/api/invoice-intakes/{$id}/confirm", $this->confirmPayload([[$a, 5]]))
+            ->assertOk()->assertJsonPath('data.purchase_id', null)->assertJsonPath('data.without_purchase', true);
+
+        $this->assertSame(Purchase::STATUS_PENDING, $pending->fresh()->status);
+        $this->assertEquals(10_000 - 500, (float) $budget->fresh()->available_amount);
+    }
+
+    public function test_direct_invoice_cannot_also_name_a_purchase(): void
+    {
+        $a = Product::factory()->supply()->create();
+        $purchase = $this->purchaseFor([[$a, 5]]);
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson("/api/invoice-intakes/{$this->draft()->id}/confirm", $this->confirmPayload([[$a, 5]], [
+            'without_purchase' => true, 'purchase_id' => $purchase->id,
+        ]))->assertStatus(422)->assertJsonValidationErrors('purchase_id');
+    }
+
+    public function test_review_can_switch_a_direct_draft_back_to_a_purchase(): void
+    {
+        $a = Product::factory()->supply()->create();
+        $match = $this->purchaseFor([[$a, 5]]);
+        $intake = $this->draft();
+        $intake->update(['without_purchase' => true]);
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson("/api/invoice-intakes/{$intake->id}/confirm", $this->confirmPayload([[$a, 5]], ['without_purchase' => false]))
+            ->assertOk()->assertJsonPath('data.purchase_id', $match->id)->assertJsonPath('data.without_purchase', false);
     }
 
     public function test_confirm_ambiguity_is_resolved_by_invoice_number(): void

@@ -17,6 +17,7 @@ class InvoiceIntakeResource extends JsonResource
             'id' => $this->id,
             'user_id' => $this->user_id,
             'purchase_id' => $this->purchase_id,
+            'without_purchase' => (bool) $this->resource->without_purchase,
             'annual_budget_id' => $this->annual_budget_id,
             'detected_career_id' => $this->raw_ocr_payload['career_id'] ?? null,
             'needs_budget' => $this->resource->status === InvoiceIntake::STATUS_DRAFT && $this->resource->annual_budget_id === null && $this->resource->purchase_id === null,

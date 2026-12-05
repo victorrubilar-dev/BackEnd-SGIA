@@ -18,9 +18,11 @@ class StoreInvoiceIntakeRequest extends FormRequest
         return [
             'file' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg,webp', 'max:10240'],
             'annual_budget_id' => ['nullable', 'integer', 'exists:annual_budgets,id'],
-            'purchase_id' => ['nullable', Rule::prohibitedIf(fn () => $this->user()?->role === User::ROLE_WAREHOUSE), 'integer', 'exists:purchases,id'],
+            'purchase_id' => ['nullable', Rule::prohibitedIf(fn () => $this->user()?->role === User::ROLE_WAREHOUSE || $this->boolean('without_purchase')), 'integer', 'exists:purchases,id'],
             // Atajo del flujo nuevo: liga la factura a la OC de la solicitud `SC-AAAA-NNNN`.
-            'purchase_request_code' => ['nullable', Rule::prohibitedIf(fn () => $this->user()?->role === User::ROLE_WAREHOUSE), 'string', 'max:20'],
+            'purchase_request_code' => ['nullable', Rule::prohibitedIf(fn () => $this->user()?->role === User::ROLE_WAREHOUSE || $this->boolean('without_purchase')), 'string', 'max:20'],
+            // Factura que llega directo, sin orden de compra: no se asocia sola a una OC al confirmar.
+            'without_purchase' => ['sometimes', 'boolean'],
         ];
     }
 

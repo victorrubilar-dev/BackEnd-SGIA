@@ -63,6 +63,7 @@ Decisiones confirmadas por el usuario el 2026-11-10:
 14. **Permisos**: toda escritura (incluida la creación) solo `DIR-01`; `AD-01` → `403`. Cada cambio de estado y la elección de cotización quedan en `audit_logs` (`auditable_type = purchase_request`).
 15. **Áreas en proveedores viejos**: la migración mapea `suppliers.category` por palabra clave (informát/computa/tecnolog, diseñ/gráfic, telecom/redes, ciber/seguridad); lo que no calza queda sin área. Editar un proveedor sin áreas exige `areas`.
 16. **Re-facturar por código**: subir una factura con `purchase_request_code` funciona aunque la reserva de la OC ya se haya liberado (p. ej. tras anular una factura anterior), igual que al ligarla en `confirm`. Por `purchase_id` se mantiene la exigencia de reserva vigente al subir (`PurchaseRequestInvoiceTest`).
+17. **Factura directa** (dic 2026): una factura que llega sin OC se registra a propósito con `without_purchase` (al subirla o al confirmar). Descuenta del presupuesto elegido, no se asocia sola a ninguna OC y no exige elegir una aunque el presupuesto tenga OC pendientes. La revisión web (`/compras/facturas/{id}`) compara la factura con la OC producto por producto.
 
 ## 4. Modelo de datos
 

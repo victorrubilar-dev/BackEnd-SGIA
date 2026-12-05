@@ -98,7 +98,7 @@ class InvoiceIntakeController extends Controller
             : ($purchaseId !== null ? Purchase::findOrFail($purchaseId) : null);
 
         // Por código de solicitud la OC ya se validó (`con_oc`); su reserva puede estar liberada por una factura anulada.
-        $intake = $service->createDraft($request->file('file'), $budget, $request->user()->id, $purchase, requireReservation: ! $request->filled('purchase_request_code'));
+        $intake = $service->createDraft($request->file('file'), $budget, $request->user()->id, $purchase, requireReservation: ! $request->filled('purchase_request_code'), withoutPurchase: $request->boolean('without_purchase'));
 
         // El pañol no ve presupuestos: solo se le confirma lo leído.
         if ($request->user()->role === User::ROLE_WAREHOUSE) {
@@ -164,6 +164,7 @@ class InvoiceIntakeController extends Controller
             $request->validated('annual_budget_id'),
             $request->boolean('allow_over_budget'),
             $request->user()->role === User::ROLE_DIRECTOR,
+            $request->has('without_purchase') ? $request->boolean('without_purchase') : null,
         );
 
         return new InvoiceIntakeResource($intake->load(['items.product.cajon.location', 'purchase', 'annualBudget']));

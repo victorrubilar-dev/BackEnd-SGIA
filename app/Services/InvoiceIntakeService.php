@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AnnualBudget;
 use App\Models\Cajon;
+use App\Models\Career;
 use App\Models\EquipmentUnit;
 use App\Models\InvoiceIntake;
 use App\Models\InvoiceIntakeItem;
@@ -32,7 +33,7 @@ class InvoiceIntakeService
      * `$requireReservation = false` (OC de una solicitud `con_oc`, ya validada): acepta la OC aunque su reserva
      * se haya liberado al anular una factura anterior, igual que cuando se liga al confirmar.
      */
-    public function createDraft(UploadedFile $file, ?AnnualBudget $budget, int $userId, ?Purchase $purchase = null, bool $requireReservation = true): InvoiceIntake
+    public function createDraft(UploadedFile $file, ?AnnualBudget $budget, int $userId, ?Purchase $purchase = null, bool $requireReservation = true, bool $withoutPurchase = false): InvoiceIntake
     {
         if ($purchase) {
             // Sin presupuesto explícito se usa el de la compra.
@@ -50,6 +51,15 @@ class InvoiceIntakeService
             $ocrAvailable = false;
         }
 
+        // Sin OC indicada (ni factura directa): la OC pendiente del proveedor leído queda puesta en el borrador.
+        if ($purchase === null && ! $withoutPurchase) {
+            $purchase = $this->detectPurchase($payload['supplier_id'] ?? null, $budget);
+            if ($purchase) {
+                $budget ??= $purchase->annual_budget_id ? AnnualBudget::find($purchase->annual_budget_id) : null;
+                $payload['purchase_detected'] = true;
+            }
+        }
+
         // Sin presupuesto explícito ni de la compra, se usa el de la carrera detectada en el documento.
         $budget ??= $this->budgetForCareer($payload['career_id'] ?? null);
 
@@ -57,6 +67,7 @@ class InvoiceIntakeService
             'user_id' => $userId,
             'annual_budget_id' => $budget?->id,
             'purchase_id' => $purchase?->id,
+            'without_purchase' => $withoutPurchase,
             'pdf_path' => $file->store('invoice-intakes', 'local'),
             'document_number' => $payload['invoice_number'],
             'raw_ocr_payload' => $payload + ['ocr_available' => $ocrAvailable],
@@ -182,18 +193,22 @@ class InvoiceIntakeService
      *
      * @throws ValidationException
      */
-    public function confirm(InvoiceIntake $intake, string $documentNumber, array $items, int $userId, ?int $purchaseId = null, ?int $budgetId = null, bool $allowOverBudget = false, bool $canAuthorizeOver = false): InvoiceIntake
+    public function confirm(InvoiceIntake $intake, string $documentNumber, array $items, int $userId, ?int $purchaseId = null, ?int $budgetId = null, bool $allowOverBudget = false, bool $canAuthorizeOver = false, ?bool $withoutPurchase = null): InvoiceIntake
     {
-        return DB::transaction(function () use ($intake, $documentNumber, $items, $userId, $purchaseId, $budgetId, $allowOverBudget, $canAuthorizeOver) {
+        return DB::transaction(function () use ($intake, $documentNumber, $items, $userId, $purchaseId, $budgetId, $allowOverBudget, $canAuthorizeOver, $withoutPurchase) {
             $locked = $this->lockDraft($intake);
 
             // En el flujo normal todo lo facturado entra al inventario.
             [$rows, $totalCents] = $this->itemRows(array_map(fn (array $item) => ['add_to_stock' => true] + $item, $items));
             $this->storeItems($locked, $rows, $userId);
 
+            // Factura directa (sin OC): lo pedido al confirmar o, si no viene, lo marcado al subirla.
+            $direct = $withoutPurchase ?? $locked->without_purchase;
+
             // Compra: la del borrador, la indicada a mano o la que coincide con lo facturado.
-            $purchaseId ??= $locked->purchase_id;
+            $purchaseId = $direct ? null : ($purchaseId ?? $locked->purchase_id);
             $purchase = match (true) {
+                $direct => null,
                 $purchaseId === null => $this->matchPurchase($documentNumber, $items),
                 $purchaseId === $locked->purchase_id => Purchase::whereKey($purchaseId)->lockForUpdate()->firstOrFail(),
                 default => $this->linkablePurchase($purchaseId),
@@ -215,8 +230,8 @@ class InvoiceIntakeService
             }
 
             // Sin asociar, la reserva de la OC quedaría colgada y el gasto se contaría doble: se obliga a elegir la OC.
-            // shortcut: no hay forma de facturar sin OC mientras el presupuesto tenga OC pendientes; agregar un flag si hace falta.
-            if ($purchase === null) {
+            // La factura directa lo declara a propósito (`without_purchase`).
+            if ($purchase === null && ! $direct) {
                 $pending = $this->linkableQuery()->where('annual_budget_id', $budgetId)->where('reserved_amount', '>', 0)->pluck('code');
 
                 if ($pending->isNotEmpty()) {
@@ -232,6 +247,7 @@ class InvoiceIntakeService
                 'document_number' => $documentNumber,
                 'total_deducted' => $totalCents / 100,
                 'purchase_id' => $purchase?->id,
+                'without_purchase' => $direct,
                 'annual_budget_id' => $budget?->id,
                 'status' => InvoiceIntake::STATUS_CONFIRMED,
             ]);
@@ -264,11 +280,42 @@ class InvoiceIntakeService
     /**
      * Presupuesto del año en curso de la carrera detectada (null si no hay carrera o presupuesto).
      */
+    /**
+     * OC asociable del proveedor de la factura (y del presupuesto elegido, si lo hay).
+     * shortcut: solo cuando hay una; con varias OC abiertas del mismo proveedor la elige el usuario en la revisión.
+     */
+    private function detectPurchase(?int $supplierId, ?AnnualBudget $budget): ?Purchase
+    {
+        if ($supplierId === null) {
+            return null;
+        }
+
+        $candidates = $this->linkableQuery()
+            ->where('supplier_id', $supplierId)
+            ->when($budget, fn ($q) => $q->where('annual_budget_id', $budget->id))
+            ->limit(2)->get();
+
+        return $candidates->count() === 1 ? $candidates->first() : null;
+    }
+
     private function budgetForCareer(?int $careerId): ?AnnualBudget
     {
-        return $careerId === null
-            ? null
-            : AnnualBudget::where('career_id', $careerId)->where('year', now()->year)->first();
+        if ($careerId === null) {
+            return null;
+        }
+
+        $own = AnnualBudget::where('career_id', $careerId)->where('year', now()->year)->first();
+        if ($own) {
+            return $own;
+        }
+
+        // El presupuesto se asigna por área: sin uno propio, sirve el único del año de otra carrera de su área.
+        $area = Career::whereKey($careerId)->value('area');
+        $sameArea = $area === null ? collect() : AnnualBudget::where('year', now()->year)
+            ->whereHas('career', fn ($q) => $q->where('area', $area))
+            ->limit(2)->get();
+
+        return $sameArea->count() === 1 ? $sameArea->first() : null;
     }
 
     /**
