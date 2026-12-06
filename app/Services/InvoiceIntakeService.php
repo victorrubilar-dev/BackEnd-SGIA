@@ -417,13 +417,13 @@ class InvoiceIntakeService
      * Anula un ingreso. Un `borrador` solo cambia de estado; uno `confirmado` se revierte entero
      * (todo o nada): resta el stock de insumos, da de baja las unidades creadas y repone el
      * monto al presupuesto. Si la factura estaba ligada a una compra, la compra no cambia; su solicitud
-     * de compra (si tiene) vuelve de `facturada` a `con_oc`.
+     * de compra (si tiene) vuelve de `facturada` a `con_oc`. La razón queda en el ingreso y en la auditoría.
      *
      * @throws ValidationException
      */
-    public function cancel(InvoiceIntake $intake, int $userId): InvoiceIntake
+    public function cancel(InvoiceIntake $intake, int $userId, string $reason): InvoiceIntake
     {
-        return DB::transaction(function () use ($intake, $userId) {
+        return DB::transaction(function () use ($intake, $userId, $reason) {
             $locked = InvoiceIntake::whereKey($intake->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === InvoiceIntake::STATUS_CANCELLED) {
@@ -434,7 +434,7 @@ class InvoiceIntakeService
                 $this->reverseConfirmed($locked, $userId);
             }
 
-            $locked->update(['status' => InvoiceIntake::STATUS_CANCELLED]);
+            $locked->update(['status' => InvoiceIntake::STATUS_CANCELLED, 'cancellation_reason' => $reason]);
 
             return $locked;
         });

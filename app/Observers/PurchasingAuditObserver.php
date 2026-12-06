@@ -49,7 +49,7 @@ class PurchasingAuditObserver
                     'document_number' => $model->document_number,
                     'total_deducted' => $model->total_deducted,
                     'annual_budget_id' => $model->annual_budget_id,
-                ]
+                ] + ($model->status === InvoiceIntake::STATUS_CANCELLED ? ['cancellation_reason' => $model->cancellation_reason] : [])
             );
         }
     }

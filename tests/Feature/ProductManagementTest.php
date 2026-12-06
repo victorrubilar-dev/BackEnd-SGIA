@@ -72,7 +72,8 @@ class ProductManagementTest extends TestCase
 
         $barcode = $response->json('data.barcode');
         $this->assertNotEmpty($barcode);
-        $this->assertStringStartsWith('SGIA-', $barcode);
+        // Equipo con carrera: código de sistema, el mismo número que sus unidades (`-01`, `-02`…).
+        $this->assertMatchesRegularExpression('/^EQP-IC-\d{6}$/', $barcode);
 
         $this->assertDatabaseHas('products', [
             'name' => 'Cautin de Soldar 60W Pro',

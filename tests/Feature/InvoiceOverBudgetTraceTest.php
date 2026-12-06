@@ -123,7 +123,7 @@ class InvoiceOverBudgetTraceTest extends TestCase
         $this->as(User::ROLE_DIRECTOR);
         $first = $this->draft();
         $this->confirm($first, [], 'F-9', 100)->assertOk();
-        $this->postJson("/api/invoice-intakes/{$first->id}/cancel")->assertOk();
+        $this->postJson("/api/invoice-intakes/{$first->id}/cancel", ['reason' => 'Factura duplicada'])->assertOk();
 
         $this->confirm($this->draft(), [], 'F-9', 100)->assertOk();
     }

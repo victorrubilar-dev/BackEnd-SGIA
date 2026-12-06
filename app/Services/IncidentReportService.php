@@ -44,7 +44,7 @@ class IncidentReportService
             'product_id' => $product?->id,
             'equipment_unit_id' => $unit?->id,
             'reported_by' => $reporter->id,
-            'teacher_name' => $reporter->name,
+            'teacher_name' => filled($data['reported_for'] ?? null) ? trim($data['reported_for']) : $reporter->name,
             'subject' => $data['subject'],
             'report_date' => $data['report_date'],
             'location_id' => $data['location_id'],

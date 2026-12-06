@@ -12,13 +12,17 @@ Cada unidad recibe un número propio del secuenciador, así que las unidades de 
 
 ## Código de unidad
 - `products.unit_code_base` (número compartido) y `products.unit_code_last` (último sufijo entregado).
-- La base se pide al secuenciador al crear la primera unidad del producto y no cambia, tampoco si cambia su carrera o tipo.
+- La base es el `barcode` del producto si es código de sistema (`(EQP|MAQ)-CARRERA-000000`, `Product::UNIT_BASE_REGEX`); si no, se pide al secuenciador. Se fija al crear la primera unidad y no cambia, tampoco si cambia su carrera o tipo.
+- Alta de equipo o maqueta por la API con carrera con código: el `barcode` es `EQP-CARRERA-000000` / `MAQ-…`, el mismo número de sus unidades (sin carrera con código, `SGIA-` aleatorio como antes).
 - Sufijo de 2 dígitos como mínimo (`-100` si hace falta). El de una unidad eliminada no se reutiliza.
 - El código manual (`code`) se respeta y no consume sufijo; uno ya ocupado se salta.
-- El `barcode` del producto y los códigos de insumos no cambian.
+- Los códigos de insumos no cambian.
 
 ## Migración de lo existente
 Por producto, las unidades con código `(EQP|MAQ|PRO)-CARRERA-000000` se ordenan por creación; la base es el código de la primera y quedan `-01`, `-02`… Otros formatos (manuales o heredados `{barcode}-001`) no se tocan. El `down()` no restaura los códigos antiguos: respaldar antes en producción.
+
+## Número del producto y de sus unidades (05-12-2026)
+Antes la base se pedía siempre al secuenciador, así que un equipo `EQP-ISD-000013` quedaba con unidades `EQP-ISD-000014-01`. Decisión del usuario: **renumerar lo existente**. La migración `2026_12_05_000001_align_unit_codes_with_product_code` deja las unidades con el número del producto si su `barcode` es de sistema (conservan el sufijo); si el producto tiene un `SGIA-` aleatorio, el producto toma el número de sus unidades. Un choque con otro código deja ese producto igual. Las etiquetas impresas de las unidades renumeradas hay que reimprimirlas; `down()` no restaura.
 
 ## Código de activo por unidad
 - `equipment_units.codigo_activo` (valor que se muestra), `codigo_activo_base` (lo escrito) y `codigo_activo_seq` (orden de asignación).

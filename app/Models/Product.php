@@ -28,6 +28,9 @@ class Product extends Model
 
     public const MAINTENANCE_PRIORITIES = ['A', 'B', 'C'];
 
+    /** Código de sistema de un equipo o maqueta: también es el número de sus unidades (`docs/codigos-unidad.md`). */
+    public const UNIT_BASE_REGEX = '/^(EQP|MAQ)-[A-Z]{2,3}-[0-9]{6}$/';
+
     /** Valores de `operationalStatus()` (y del filtro `estado` de `GET /api/products`). */
     public const OPERATIONAL_STATUSES = ['disponible', 'en_reparacion', 'dado_de_baja', 'sin_stock'];
 

@@ -14,10 +14,12 @@ printf 'BUCKET=%s\nALB=%s\n' "$BUCKET" "$ALB" > /etc/sgia/web.env
 release=$(aws s3 cp "s3://$BUCKET/config/release" -)
 aws s3 cp "s3://$BUCKET/releases/$release/web.tar.gz" - | tar -xz -C /var/www/sgia-web
 
-aws s3 cp "s3://$BUCKET/ops/sgia-web-tls.sh" /opt/sgia/sgia-web-tls.sh
-chmod 700 /opt/sgia/sgia-web-tls.sh
+for f in sgia-web-tls.sh sgia-alert.sh; do aws s3 cp "s3://$BUCKET/ops/$f" "/opt/sgia/$f"; done
+chmod 700 /opt/sgia/*.sh
 /opt/sgia/sgia-web-tls.sh
 
 cat > /etc/cron.d/sgia-web <<'EOF'
 */5 * * * * root /opt/sgia/sgia-web-tls.sh >> /var/log/sgia-tls.log 2>&1
 EOF
+# Alerta de disco > 80 % y RAM > 85 % cada 5 min.
+printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n*/5 * * * * root /opt/sgia/sgia-alert.sh %s %s >> /var/log/sgia-alert.log 2>&1\n' "$BUCKET" '' > /etc/cron.d/sgia-alert

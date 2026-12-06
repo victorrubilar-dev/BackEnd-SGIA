@@ -179,6 +179,20 @@ class EquipmentUnitController extends Controller
     }
 
     /**
+     * Ficha técnica de la unidad: ficha de registro de mantenimiento (formulario INACAP).
+     * GET /api/equipment-units/{equipmentUnit}/maintenance-sheet
+     */
+    public function maintenanceSheet(EquipmentUnit $equipmentUnit, EquipmentPdfService $pdfService): SymfonyResponse
+    {
+        Gate::authorize('view', $equipmentUnit);
+
+        return $pdfService->download(
+            $pdfService->unitMaintenanceSheet($equipmentUnit),
+            'ficha-tecnica-'.$equipmentUnit->code.'.pdf'
+        );
+    }
+
+    /**
      * Etiqueta PDF 50x30 mm de la unidad para la impresora térmica.
      * GET /api/equipment-units/{equipmentUnit}/label
      */

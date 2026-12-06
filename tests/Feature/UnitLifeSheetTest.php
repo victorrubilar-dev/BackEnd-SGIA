@@ -133,6 +133,39 @@ class UnitLifeSheetTest extends TestCase
         $this->getJson('/api/equipment-units/999999/technical-sheet')->assertNotFound();
     }
 
+    public function test_unit_maintenance_sheet_uses_inacap_form(): void
+    {
+        $product = Product::factory()->create(['name' => 'Calibrador de Presión 3', 'area' => 'Automatización']);
+        $unit = EquipmentUnit::factory()->create(['product_id' => $product->id, 'code' => 'EQP-IC-000777', 'codigo_activo' => '08-000000445359']);
+        MaintenanceRecord::factory()->create([
+            'equipment_unit_id' => $unit->id, 'maintenance_type' => 'preventiva', 'status' => 'finalizada', 'finished_at' => '2023-02-23',
+            'rev_a_approved' => true, 'rev_b_approved' => false, 'rev_c_approved' => true, 'pfg_approved' => true,
+            'activity_description' => 'Limpieza de sensores y ajuste de cero',
+        ]);
+        MaintenanceRecord::factory()->create([
+            'equipment_unit_id' => $unit->id, 'maintenance_type' => 'preventiva', 'status' => 'finalizada', 'finished_at' => '2024-01-29',
+            'activity_description' => null, 'technical_notes' => 'Prueba de funcionamiento sin observaciones',
+        ]);
+        MaintenanceRecord::factory()->create([
+            'equipment_unit_id' => $unit->id, 'maintenance_type' => 'correctiva', 'status' => 'anulada', 'finished_at' => '2024-01-24',
+            'activity_description' => 'Registro anulado',
+        ]);
+
+        Sanctum::actingAs($this->teacher);
+        $response = $this->get("/api/equipment-units/{$unit->id}/maintenance-sheet")->assertOk();
+
+        $this->assertStringContainsString('ficha-tecnica-EQP-IC-000777.pdf', $response->headers->get('Content-Disposition'));
+        $text = $this->pdfText($response->getContent());
+        $this->assertStringContainsString('FICHA DE REGISTRO DE MANTENIMIENTO DE EQUIPO', $text);
+        $this->assertStringContainsString('08-000000445359', $text);
+        $this->assertStringContainsString('23/febrero/2023', $text);
+        $this->assertStringContainsString('REV-A , REV-C , PRFG', $text);
+        $this->assertStringContainsString('Limpieza de sensores y ajuste de cero', $text);
+        $this->assertStringContainsString('Prueba de funcionamiento sin observaciones', $text);
+        $this->assertStringContainsString('Interno', $text);
+        $this->assertStringNotContainsString('Registro anulado', $text);
+    }
+
     public function test_product_technical_sheet_lists_units(): void
     {
         $unit = EquipmentUnit::factory()->create(['code' => 'EQP-IC-000987']);
@@ -143,9 +176,8 @@ class UnitLifeSheetTest extends TestCase
         $this->assertStringStartsWith('%PDF', $response->getContent());
     }
 
-    public function test_sheets_include_the_optional_product_photo_for_any_type(): void
+    public function test_life_sheet_includes_the_optional_product_photo(): void
     {
-        $insumo = Product::factory()->create(['type' => 'insumo', 'name' => 'Cable UTP Cat6']);
         $equipo = Product::factory()->create(['name' => 'Calibrador de presión']);
         $unit = EquipmentUnit::factory()->create(['product_id' => $equipo->id]);
         $pdf = app(EquipmentPdfService::class);
@@ -153,16 +185,14 @@ class UnitLifeSheetTest extends TestCase
 
         // Sin foto: las fichas se generan igual y sin imagen.
         $this->assertStringNotContainsString('data:image', $pdf->unitTechnicalSheetView($unit)->render());
-        $this->assertStringNotContainsString('/Subtype /Image', $this->get("/api/equipment/{$insumo->id}/technical-sheet")->assertOk()->getContent());
 
-        foreach ([$insumo, $equipo] as $product) {
+        foreach ([$equipo] as $product) {
             $path = "products/photos/{$product->id}.png";
             Storage::disk('local')->put($path, UploadedFile::fake()->image('foto.png', 40, 40)->getContent());
             $product->forceFill(['photo_path' => $path])->save();
         }
 
         $this->assertStringContainsString('data:image/png;base64', $pdf->unitTechnicalSheetView($unit->fresh())->render());
-        $this->assertStringContainsString('/Subtype /Image', $this->get("/api/equipment/{$insumo->id}/technical-sheet")->assertOk()->getContent());
         $this->assertStringContainsString('/Subtype /Image', $this->get("/api/equipment-units/{$unit->id}/technical-sheet")->assertOk()->getContent());
     }
 }

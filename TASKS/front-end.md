@@ -331,6 +331,11 @@ Estas recomendaciones son del lado cliente y evitan sobrecargar la API o dejar a
 - `location_id` del informe admite salas, talleres y pañoles; una bodega responde `422`. El selector debe filtrar por `tipo`.
 - Fichas técnicas (`/equipment/{id}/technical-sheet` y `/equipment-units/{id}/technical-sheet`): siguen abiertas a todos, pero un docente ahora solo ve sus propios informes en el PDF. La ruta y su formato no cambian.
 
+## Ficha de registro de mantenimiento (diciembre 2026)
+
+- Nuevo: `GET /api/equipment-units/{id}/maintenance-sheet` (PDF, todos los autenticados): **ficha técnica de la unidad**, formulario INACAP de mantenciones. La web la muestra en `/equipos` (cada tipo de equipo se despliega con sus unidades y «Ver ficha») y la descarga desde la tabla de unidades de Inventario.
+- Cambia: `GET /api/equipment/{id}/technical-sheet` devuelve las fichas INACAP de todas las unidades del producto (una hoja por unidad); ya no trae proveedor, foto ni informes de novedades. Misma ruta y nombre de archivo.
+
 ## Informe de novedades del docente (noviembre 2026)
 
 - **Rompe:** `POST /api/equipment/{id}/reports` ya no existe. El informe se crea con `POST /api/incident-reports` y **solo `PRO-01`** puede (`PAN-01` recibe `403`; quitar el botón en pañol).
@@ -618,3 +623,14 @@ Sin cambios de contrato. `supplier_name` ahora trae el nombre **registrado** del
 - La carrera detectada por el OCR sin presupuesto propio usa el único presupuesto del año de su área.
 - Al subir, si el proveedor leído por el OCR tiene una sola OC asociable, el borrador ya trae esa `purchase_id` y `raw_ocr_payload.purchase_detected: true`. La web la muestra fija con «Elegir otra»; sin OC puesta, exige elegir una o «factura directa» antes de confirmar.
 - `RealisticDemoSeeder`: un presupuesto 2026 por área (ligado a II, DDW e IAR). La OC de la factura 1 (Electroplus) sale de la solicitud SC-2026-0005 con los productos y precios de la factura y un PDF de OC generado. El frontend muestra el área como nombre del presupuesto cuando la carrera la trae.
+
+## Razón al anular una factura (diciembre 2026)
+- **Rompe:** `POST /api/invoice-intakes/{id}/cancel` exige `reason` (5 a 500 caracteres; `422` en `reason` si falta).
+- `InvoiceIntakeResource` suma `cancellation_reason` (`null` si no está anulado). La razón también va en `new_values.cancellation_reason` del registro de auditoría `invoice_intake.cancelled`.
+
+## Mantención desde la devolución y novedades por alumno (diciembre 2026)
+
+- `GET /api/loans` y `GET /api/loans/{id}`: cada unidad trae `open_incident_report` (`{id, code}` o `null`), el informe de novedades sin cerrar más reciente. La devolución lo muestra como aviso.
+- `POST /api/loans/checkin`: fila con `send_to_maintenance: true` (solo equipo/maqueta) devuelve las unidades sin cajón, las deja `en_reparacion` y abre por cada una una mantención correctiva ligada a su informe abierto. `units[].notes` (opcional) es la nota técnica. En un insumo, `422` en `items.{i}.send_to_maintenance`.
+- `POST /api/incident-reports`: `reported_for` (opcional, solo `PAN-01`) es el nombre del alumno por quien informa el pañol; queda en `teacher_name`. Otro rol `422`.
+- Profesor: el selector de «mis equipos prestados» sale de `GET /api/loans/requests` (préstamos `procesado`, unidades sin `returned_at`) y envía el código como `equipment_code`; no hay endpoint nuevo.

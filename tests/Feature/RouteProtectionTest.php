@@ -48,7 +48,7 @@ class RouteProtectionTest extends TestCase
             'api/products', 'api/products/{product}', 'api/products/{product}/location',
             'api/products/{product}/barcode', 'api/products/{product}/status', 'api/products/{product}/condition',
             'api/products/{product}/units', 'api/products/{product}/photo', 'api/equipment-units', 'api/equipment-units/by-code/{code}',
-            'api/equipment-units/{equipmentUnit}', 'api/equipment-units/{equipmentUnit}/barcode', 'api/equipment-units/{equipmentUnit}/technical-sheet', 'api/equipment-units/{equipmentUnit}/reports', 'api/incident-reports/{incidentReport}/evidence-photo',
+            'api/equipment-units/{equipmentUnit}', 'api/equipment-units/{equipmentUnit}/barcode', 'api/equipment-units/{equipmentUnit}/technical-sheet', 'api/equipment-units/{equipmentUnit}/maintenance-sheet', 'api/equipment-units/{equipmentUnit}/reports', 'api/incident-reports/{incidentReport}/evidence-photo',
         ];
 
         $unprotected = [];

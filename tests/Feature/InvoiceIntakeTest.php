@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AnnualBudget;
+use App\Models\AuditLog;
 use App\Models\Cajon;
 use App\Models\Career;
 use App\Models\EquipmentUnit;
@@ -200,7 +201,7 @@ TXT;
         $this->assertSame('96000.00', $budget->fresh()->available_amount);
         $this->assertSame(7, $supply->fresh()->quantity);
 
-        $this->postJson("/api/invoice-intakes/$id/cancel")->assertOk();
+        $this->postJson("/api/invoice-intakes/$id/cancel", ['reason' => 'Factura duplicada'])->assertOk();
         $this->assertSame(3, $supply->fresh()->quantity);
     }
 
@@ -311,9 +312,16 @@ TXT;
         $intake = $this->draft();
         Sanctum::actingAs($this->admin);
 
-        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel")->assertOk()->assertJsonPath('data.status', 'anulado');
-        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel")->assertStatus(422);
+        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel")->assertStatus(422)->assertJsonValidationErrors('reason');
+        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel", ['reason' => 'abc'])->assertStatus(422)->assertJsonValidationErrors('reason');
+        $this->assertSame('borrador', $intake->fresh()->status);
 
+        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel", ['reason' => '  Factura duplicada  '])->assertOk()
+            ->assertJsonPath('data.status', 'anulado')
+            ->assertJsonPath('data.cancellation_reason', 'Factura duplicada');
+        $this->assertDatabaseHas('audit_logs', ['action' => 'invoice_intake.cancelled', 'auditable_id' => $intake->id]);
+        $this->assertSame('Factura duplicada', AuditLog::where('action', 'invoice_intake.cancelled')->latest('id')->first()->new_values['cancellation_reason']);
+        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel", ['reason' => 'Factura duplicada'])->assertStatus(422);
     }
 
     public function test_list_filters_show_and_file_download(): void
@@ -342,14 +350,14 @@ TXT;
             $this->postJson('/api/invoice-intakes', ['file' => $file, 'annual_budget_id' => $intake->annual_budget_id])->assertForbidden();
             $this->getJson('/api/invoice-intakes')->assertForbidden();
             $this->getJson("/api/invoice-intakes/{$intake->id}")->assertForbidden();
-            $this->postJson("/api/invoice-intakes/{$intake->id}/cancel")->assertForbidden();
+            $this->postJson("/api/invoice-intakes/{$intake->id}/cancel", ['reason' => 'Factura duplicada'])->assertForbidden();
         }
 
         // DIR-01 es director de área: opera sin carreras asignadas.
         Sanctum::actingAs($this->user(User::ROLE_DIRECTOR));
         $this->assertNotEmpty($this->getJson('/api/invoice-intakes')->assertOk()->json('data'));
         $this->getJson("/api/invoice-intakes/{$intake->id}")->assertOk();
-        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel")->assertOk();
+        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel", ['reason' => 'Factura duplicada'])->assertOk();
     }
 
     private function purchaseFor(array $lines, array $attrs = []): Purchase
@@ -504,7 +512,7 @@ TXT;
         $this->assertSame('994500.00', $budget->available_amount);
         $this->assertSame('0.00', $budget->reserved_amount);
 
-        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel")->assertOk();
+        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel", ['reason' => 'Factura duplicada'])->assertOk();
         $this->assertSame('1000000.00', $budget->fresh()->available_amount);
     }
 

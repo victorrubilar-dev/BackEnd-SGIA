@@ -396,6 +396,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/equipment-units/{equipmentUnit}/barcode', [EquipmentUnitController::class, 'barcode']);
     Route::middleware('role:DIR-01,PAN-01')->get('/equipment-units/{equipmentUnit}/label', [EquipmentUnitController::class, 'label']);
     Route::get('/equipment-units/{equipmentUnit}/technical-sheet', [EquipmentUnitController::class, 'technicalSheet']);
+    Route::get('/equipment-units/{equipmentUnit}/maintenance-sheet', [EquipmentUnitController::class, 'maintenanceSheet']);
     Route::get('/equipment-units/{equipmentUnit}/reports', [EquipmentReportController::class, 'unitIndex']);
     Route::middleware('role:DIR-01,PAN-01')->group(function () {
         Route::patch('/equipment-units/{equipmentUnit}', [EquipmentUnitController::class, 'update']);

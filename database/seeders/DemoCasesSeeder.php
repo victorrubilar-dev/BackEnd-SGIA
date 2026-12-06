@@ -16,6 +16,11 @@ use App\Models\LoanItem;
 use App\Models\Location;
 use App\Models\LoginRecord;
 use App\Models\MaintenanceRecord;
+use App\Models\MaintenanceDocument;
+use App\Models\OracleCategory;
+use App\Services\LoanService;
+use App\Services\MaintenanceRecordService;
+use Illuminate\Support\Str;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseRequest;
@@ -26,6 +31,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Rules\ChileanRut;
 use App\Services\AnnualBudgetService;
+use App\Services\BarcodeService;
 use App\Services\CodeSequenceService;
 use App\Services\EquipmentUnitService;
 use App\Services\InvoiceIntakeService;
@@ -40,16 +46,20 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Datos de demostración realistas para presentar el sistema completo (reemplaza a DemoMetricsSeeder + InvoiceDemoSeeder).
+ * Datos de demostración con un caso por cada valor de los campos (reemplaza a RealisticDemoSeeder). Conserva los
+ * usuarios, salas, carreras, áreas y proveedores de antes, el historial al azar (préstamos, mantenciones, informes)
+ * y deja listo el flujo de compras de la defensa (`DefensaDemoSeeder`, `SGIA/defensa/GUION.md`). Casos fijos:
+ * inventario (`inventoryCases`), préstamos y devoluciones (`loanCases`), novedades y mantenciones
+ * (`maintenanceCases`) y compras (`invoiceCases`). Detalle en `docs/datos-demo.md`.
  * Deja SIN procesar la factura 1 (prueba1.jpeg, Electroplus): su OC de pilas queda pendiente y la factura sin subir.
  * Variedad: 6 salas/talleres/bodegas nuevas, ~55 productos (equipos, maquetas e insumos; uno inactivo, insumos críticos y
  * agotados), 13 docentes (uno inactivo; docente@sgia.cl con solicitudes propias), 2 pañoleros y 2 directores, 30 estudiantes
  * (3 inactivos), 220 préstamos (algunos atrasados), ~32 mantenciones (en curso, anuladas, bajas, próximas y vencidas),
  * ~26 informes, 10 solicitudes de compra (todas las etapas, una facturada) y accesos de la última semana para Monitoreo.
  * Si faltan las imágenes de `pruebas-facturas/` (no se versionan), cada factura usa un PDF de demostración generado.
- * Uso: php artisan migrate:fresh --seed --seeder=RealisticDemoSeeder   (destruye la BD local)
+ * Uso: php artisan migrate:fresh --seed   (con APP_ENV=local lo llama DatabaseSeeder; destruye la BD local)
  */
-class RealisticDemoSeeder extends Seeder
+class DemoCasesSeeder extends Seeder
 {
     public function run(): void
     {
@@ -60,7 +70,13 @@ class RealisticDemoSeeder extends Seeder
         }
 
         mt_srand(2026);
-        $this->call(DatabaseSeeder::class);
+        // Corrido solo: primero la base. En local DatabaseSeeder ya llama a este seeder (si no hay productos).
+        if (! User::where('email', 'admin@sgia.cl')->exists()) {
+            $this->call(DatabaseSeeder::class);
+            if (Product::exists()) {
+                return;
+            }
+        }
 
         $admin = User::where('email', 'admin@sgia.cl')->firstOrFail();
         $director = User::where('email', 'director@sgia.cl')->firstOrFail();
@@ -79,13 +95,19 @@ class RealisticDemoSeeder extends Seeder
 
         $this->purchasing($admin, $director, $suppliers, $products, $budgets);
         $this->loans($panoleros, $teachers, $students, $products, $locations, $careers);
+        $this->loanCases($panolero, $teachers, $students, $products, $locations, $careers);
         $this->maintenance($panolero, $suppliers);
+        $this->maintenanceCases($panolero, $teachers, $suppliers, $products, $locations);
         $this->incidents($teachers, $locations, $products);
+        $this->inventoryCases($admin, $products);
+        $this->invoiceCases($director, $products, $budgets, $careers);
         $this->access($teachers);
         $this->dashboards();
+        // Flujo de compras de la defensa: 4 insumos bajo el mínimo (repetible).
+        $this->call(DefensaDemoSeeder::class);
 
         $this->command?->info(sprintf(
-            'Demo realista: %d productos, %d unidades, %d préstamos, %d OC, %d solicitudes de compra, %d facturas, %d alertas, %d mantenciones, %d informes, %d estudiantes, %d usuarios. Factura 1 (Electroplus) pendiente.',
+            'Demo con casos: %d productos, %d unidades, %d préstamos, %d OC, %d solicitudes de compra, %d facturas, %d alertas, %d mantenciones, %d informes, %d estudiantes, %d usuarios. Factura 1 (Electroplus) pendiente.',
             Product::count(), EquipmentUnit::count(), Loan::count(), Purchase::count(), PurchaseRequest::count(), InvoiceIntake::count(), DB::table('stock_alerts')->count(),
             MaintenanceRecord::count(), IncidentReport::count(), Student::count(), User::count()
         ));
@@ -191,32 +213,47 @@ class RealisticDemoSeeder extends Seeder
             'termo' => ['Tubo termocontraíble surtido (kit)', 'insumo', 'AP', 'Electrónica', 'systelec', 9, 4, 5200, 'Taller de Electrónica E-102', 'Herramientas', null],
             'filamento' => ['Filamento PLA 1,75 mm (rollo 1 kg)', 'insumo', 'AP', 'Electrónica', 'compintegral', 5, 3, 15990, 'Taller de Electrónica E-102', 'Herramientas', null],
             'microsd' => ['Tarjeta microSD 32GB', 'insumo', 'IC', 'Ciberseguridad', 'ciberlab', 0, 5, 6500, 'Bodega de Insumos', 'Estante-I2', null],
-            // Producto descontinuado: queda inactivo.
-            'hub' => ['Hub USB 2.0 de 4 puertos (descontinuado)', 'insumo', 'II', 'Computación', 'compintegral', 3, 0, 4990, 'Bodega de Insumos', 'Estante-I1', null, false],
+            // Producto descontinuado: queda inactivo y sin precio de referencia.
+            'hub' => ['Hub USB 2.0 de 4 puertos (descontinuado)', 'insumo', 'II', 'Computación', 'compintegral', 3, 0, null, 'Bodega de Insumos', 'Estante-I1', null, ['active' => false]],
+            // Equipo retirado: inactivo, con sus 2 unidades dadas de baja (`inventoryCases`).
+            'proyector_viejo' => ['Proyector Epson S12 (retirado)', 'equipo', 'II', 'Audiovisual', 'compintegral', 2, 0, 210000, 'Pañol Central', 'Estante-E1', 'EPO', ['active' => false]],
+            // Sin carrera: código aleatorio (`SGIA-…`) y fuera del filtro por carrera.
+            'cinta_doble' => ['Cinta doble faz 24 mm', 'insumo', null, 'Computación', 'compintegral', 15, 5, 2990, 'Bodega de Insumos', 'Estante-I1', null],
+        ];
+        // Variantes por campo: prioridad B, frecuencia de mantención (3, 12 o sin frecuencia), unidades sin serie,
+        // descripción distinta del nombre y código de activo en insumos.
+        $options = [
+            'proyector' => ['priority' => 'B'], 'tablet' => ['priority' => 'B', 'description' => 'Tablet para evaluaciones en sala; se entrega con funda y cargador.'],
+            'ups' => ['priority' => 'B'], 'crimpadora' => ['frequency' => null], 'osciloscopio' => ['frequency' => 3], 'multimetro' => ['frequency' => 3],
+            'arduino' => ['serials' => false], 'esp32' => ['serials' => false, 'description' => 'Kit con placa ESP32, protoboard y sensores para IoT.'],
+            'maq_soc' => ['priority' => 'B'], 'utp' => ['asset' => 'AF-2024-0153'], 'filamento' => ['asset' => 'AF-2025-0410'],
         ];
 
-        return collect($rows)->map(function ($d) use ($codes, $units, $cat, $admin, $careers, $suppliers, $locations, $cajones) {
+        return collect($rows)->map(function ($d, $key) use ($codes, $units, $cat, $admin, $careers, $suppliers, $locations, $cajones, $options) {
             [$name, $type, $career, $category, $supplier, $qty, $min, $price, $place, $drawer, $serialPrefix] = array_slice($d, 0, 11);
-            $active = $d[11] ?? true;
+            $o = ($d[11] ?? []) + ($options[$key] ?? []);
+            $active = $o['active'] ?? true;
             $hasUnits = $type !== Product::TYPE_SUPPLY;
             $cajon = $cajones[$drawer];
 
             $product = Product::create([
-                'barcode' => $codes->forType($type, $careers[$career]),
-                'name' => $name, 'description' => $name, 'type' => $type,
+                'barcode' => $career ? $codes->forType($type, $careers[$career]) : app(BarcodeService::class)->generateUniqueCode(),
+                'name' => $name, 'description' => $o['description'] ?? $name, 'type' => $type, 'codigo_activo' => $o['asset'] ?? null,
                 'quantity' => $hasUnits ? 0 : $qty, 'stock_minimo' => $min,
                 'supplier_id' => $suppliers[$supplier]->id,
                 'cajon_id' => $cajon->id, 'location_id' => $locations[$place]->id,
-                'area' => $category, 'category_id' => $cat($category), 'career_id' => $careers[$career],
+                'area' => $category, 'category_id' => $cat($category), 'career_id' => $career ? $careers[$career] : null,
                 'reference_price' => $price,
-                'maintenance_priority' => $hasUnits ? (['equipo' => 'A', 'maqueta' => 'C'][$type]) : 'C',
+                'maintenance_priority' => $o['priority'] ?? ($hasUnits ? (['equipo' => 'A', 'maqueta' => 'C'][$type]) : 'C'),
                 'requires_calibration' => in_array($name, ['Osciloscopio Rigol DS1054Z', 'Multímetro digital Fluke 117', 'Fuente de poder variable 30V 5A'], true),
-                'maintenance_frequency_months' => $hasUnits ? ($type === 'equipo' ? 6 : 12) : null,
+                'maintenance_frequency_months' => array_key_exists('frequency', $o) ? $o['frequency'] : ($hasUnits ? ($type === 'equipo' ? 6 : 12) : null),
                 'is_active' => $active, 'created_by' => $admin->id, 'updated_by' => $admin->id,
             ]);
 
             if ($hasUnits && $qty > 0) {
-                $serials = array_map(fn ($i) => sprintf('%s-%04d%s', $serialPrefix, mt_rand(1000, 9999), chr(65 + $i % 26)), range(0, $qty - 1));
+                $serials = ($o['serials'] ?? true)
+                    ? array_map(fn ($i) => sprintf('%s-%04d%s', $serialPrefix, mt_rand(1000, 9999), chr(65 + $i % 26)), range(0, $qty - 1))
+                    : [];
                 $units->createUnits($product, $qty, ['cajon_id' => $cajon->id], $admin->id, $serials);
             }
 
@@ -814,7 +851,8 @@ class RealisticDemoSeeder extends Seeder
                 'status' => $statusMap[$status] ?? $status,
                 'subject' => 'Clase práctica', 'report_date' => $at->toDateString(),
                 'location_id' => $locations->values()->random()->id,
-                'problems' => [['type' => [IncidentReport::PROBLEM_EQUIPMENT_FAILURE, IncidentReport::PROBLEM_MISSING_SUPPLIES, IncidentReport::PROBLEM_OTHER][$request === 'reposicion' ? 1 : ($request === 'mantencion' ? 2 : 0)], 'description' => $desc]],
+                // `reparado` y `dado_de_baja` solo existen en informes anteriores al formulario (sin `problems`).
+                'problems' => in_array($status, ['reparado', 'dado_de_baja'], true) ? null : [['type' => [IncidentReport::PROBLEM_EQUIPMENT_FAILURE, IncidentReport::PROBLEM_MISSING_SUPPLIES, IncidentReport::PROBLEM_OTHER][$request === 'reposicion' ? 1 : ($request === 'mantencion' ? 2 : 0)], 'description' => $desc]],
                 'suggestion' => $request === 'falla' ? 'Revisar el equipo antes de la próxima clase.' : null,
             ]);
             $report->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
@@ -889,5 +927,333 @@ class RealisticDemoSeeder extends Seeder
                 'ip_address' => '190.163.45.12', 'user_agent' => 'python-requests/2.32.3', 'attempted_at' => $burst->copy()->addSeconds($k * 7),
             ]);
         }
+    }
+
+    /**
+     * Préstamos y devoluciones, un caso por situación, por LoanService (checkout y checkin) como en el mostrador:
+     * alumno con préstamo abierto y su informe (ingresado por el pañol a su nombre) o sin informe, la cuenta de
+     * presentación con 3 equipos y un informe completo propio, devolución parcial, completa (buena, regular e
+     * insumo), a mantención con el informe ligado, extraviada (unidad e insumo) e insumo dañado.
+     */
+    private function loanCases(User $panolero, Collection $teachers, Collection $students, $products, $locations, $careers): void
+    {
+        $service = app(LoanService::class);
+        $room = $locations['Laboratorio de Redes R-204'];
+        $teacher = fn (string $email) => $teachers->firstWhere('email', $email);
+        $student = fn (Student $s) => ['student_id' => $s->id, 'borrower_name' => $s->full_name];
+        $free = fn (string $key, int $n) => EquipmentUnit::where('product_id', $products[$key]->id)
+            ->where('status', EquipmentUnit::STATUS_AVAILABLE)->orderBy('id')->limit($n)->pluck('id')->all();
+        $item = fn (string $key, int $qty = 1) => ['product_id' => $products[$key]->id, 'quantity' => $qty]
+            + ($products[$key]->hasUnits() ? ['unit_ids' => $free($key, $qty)] : []);
+
+        $checkout = function (array $borrower, string $subject, string $career, array $items, int $daysAgo, int $dueIn, ?User $requester = null) use ($service, $panolero, $room, $careers): Loan {
+            $day = now()->subDays($daysAgo)->setTime(10, 15);
+            $loan = $service->checkout($borrower + [
+                'subject' => $subject, 'career_id' => $careers[$career], 'room' => $room->nombre, 'time_block' => 'Bloque 3-4',
+                'loan_date' => $day->toDateString(), 'due_date' => now()->addDays($dueIn)->toDateString(), 'items' => $items,
+            ], $panolero);
+            $loan->forceFill([
+                'requested_by' => $requester?->id, 'location_id' => $room->id, 'start_time' => '10:15', 'end_time' => '11:45',
+                'processed_at' => $day, 'created_at' => $day,
+            ])->saveQuietly();
+
+            return $loan->load('items.units');
+        };
+
+        // Fila de devolución: unidades con su cajón (bueno/regular/dañado) o sin cajón (extraviado o a mantención).
+        $row = function (Loan $loan, string $key, string $condition, array $extra = [], ?int $only = null) use ($products): array {
+            $item = $loan->items->firstWhere('product_id', $products[$key]->id);
+            $noCajon = $condition === 'extraviado' || ($extra['send_to_maintenance'] ?? false);
+            if (! $products[$key]->hasUnits()) {
+                return ['item_id' => $item->id, 'condition' => $condition] + ($noCajon ? [] : ['cajon_id' => $products[$key]->cajon_id]);
+            }
+            $units = $only === null ? $item->units : $item->units->take($only);
+
+            return ['item_id' => $item->id, 'condition' => $condition, 'units' => $units->map(fn ($u) => ['id' => $u->id]
+                + ($noCajon ? [] : ['cajon_id' => $u->cajon_id])
+                + (isset($extra['notes']) ? ['notes' => $extra['notes']] : []))->values()->all()] + array_diff_key($extra, ['notes' => true]);
+        };
+        $checkin = function (Loan $loan, array $rows, int $daysAgo, ?string $notes = null) use ($service, $panolero): void {
+            $service->checkin(['loan_id' => $loan->id, 'items' => $rows, 'general_notes' => $notes], $panolero);
+            $at = now()->subDays($daysAgo)->setTime(17, 10);
+            $loan->refresh();
+            $loan->forceFill(['returned_at' => $loan->returned_at ? $at : null, 'updated_at' => $at])->saveQuietly();
+            DB::table('loan_item_units')->whereIn('loan_item_id', $loan->items()->pluck('id'))->whereNotNull('returned_at')->update(['returned_at' => $at]);
+        };
+
+        [$s1, $s2, $s3, $s4] = $students->take(4)->values()->all();
+        $taller = $locations['Taller de Electrónica E-102'];
+        $sala = $locations['Sala de Computación S-210'];
+
+        // 1. Alumno con préstamo abierto y un informe que el pañol ingresó a su nombre: la devolución lo avisa.
+        $l1 = $checkout($student($s1), 'Electrónica Digital', 'AP', [$item('impresora3d')], 0, 0);
+        $this->formReport($panolero, [
+            'teacher_name' => $s1->full_name, 'subject' => 'Electrónica Digital', 'location_id' => $taller->id,
+            'product_id' => $products['impresora3d']->id, 'equipment_unit_id' => $l1->items[0]->units[0]->id,
+            'problems' => [['type' => IncidentReport::PROBLEM_EQUIPMENT_FAILURE, 'description' => 'La impresora dejó de calentar la cama a mitad de la pieza.']],
+        ]);
+
+        // 2. Alumno con préstamo abierto sin informe: la devolución ofrece «Registrar informe».
+        $checkout($student($s2), 'Telecomunicaciones I', 'ISD', [$item('osciloscopio'), $item('protoboard', 2)], 0, 1);
+
+        // 3. Cuenta de presentación: 3 equipos abiertos («Equipo que pediste») y un informe completo sobre el notebook.
+        $demo = $teacher('docente@sgia.cl');
+        $l3 = $checkout(['borrower_name' => $demo->name], 'Infraestructura de TI', 'II', [$item('notebook'), $item('nas'), $item('maq_torre')], 0, 2, $demo);
+        $photo = 'incidents/evidence/demo-'.Str::uuid().'.png';
+        Storage::disk('local')->put($photo, $this->png('Foto: teclado del notebook', [236, 240, 245], 480, 320));
+        $attachment = 'incidents/attachments/demo-'.Str::uuid().'.pdf';
+        Storage::disk('local')->put($attachment, $this->demoPdf('Diagnóstico del notebook', 'Prueba de batería y teclado hecha en clase.'));
+        $this->formReport($demo, [
+            'subject' => 'Infraestructura de TI', 'location_id' => $sala->id,
+            'product_id' => $products['notebook']->id, 'equipment_unit_id' => $l3->items->firstWhere('product_id', $products['notebook']->id)->units[0]->id,
+            'problems' => [
+                ['type' => IncidentReport::PROBLEM_EQUIPMENT_FAILURE, 'description' => 'La batería no carga y el teclado tiene teclas sueltas.'],
+                ['type' => IncidentReport::PROBLEM_MISSING_EQUIPMENT, 'description' => 'Faltó un cargador para el segundo grupo.'],
+                ['type' => IncidentReport::PROBLEM_MISSING_SUPPLIES, 'description' => 'No había pasta térmica para la práctica de mantención.'],
+                ['type' => IncidentReport::PROBLEM_OTHER, 'description' => 'La sala estaba sin proyector disponible.'],
+            ],
+            'suggestion' => 'Revisar el notebook antes del próximo préstamo y reponer la pasta térmica.',
+            'evidence_photo_path' => $photo, 'attachment' => $attachment, 'attachment_original_name' => 'diagnostico-notebook.pdf',
+        ]);
+
+        // 4. Devolución parcial: 2 cámaras, vuelve 1 (la otra sigue prestada).
+        $l4 = $checkout($student($s3), 'Ciberseguridad Aplicada', 'IC', [$item('camara', 2)], 1, 0);
+        $checkin($l4, [$row($l4, 'camara', 'bueno', [], 1)], 0);
+
+        // 5. Devuelto completo: una unidad buena, otra regular y un insumo.
+        $t1 = $teacher('docente1@sgia.cl');
+        $l5 = $checkout(['borrower_name' => $t1->name], 'Redes de Computadores', 'ISD', [$item('switch'), $item('fuente'), $item('utp', 10)], 6, -5, $t1);
+        $checkin($l5, [$row($l5, 'switch', 'bueno'), $row($l5, 'fuente', 'regular'), $row($l5, 'utp', 'bueno')], 5, 'La fuente vuelve con la perilla floja.');
+
+        // 6. Devuelta dañada y enviada a mantención: la mantención queda ligada al informe del docente.
+        $t2 = $teacher('docente2@sgia.cl');
+        $l6 = $checkout(['borrower_name' => $t2->name], 'Administración de Sistemas', 'II', [$item('tablet')], 3, -2, $t2);
+        $this->formReport($t2, [
+            'subject' => 'Administración de Sistemas', 'location_id' => $sala->id,
+            'product_id' => $products['tablet']->id, 'equipment_unit_id' => $l6->items[0]->units[0]->id,
+            'problems' => [['type' => IncidentReport::PROBLEM_EQUIPMENT_FAILURE, 'description' => 'Se cayó de la mesa y la pantalla quedó trizada.']],
+            'suggestion' => 'Cambiar el panel antes de volver a prestarla.',
+        ]);
+        $checkin($l6, [$row($l6, 'tablet', 'dañado', ['send_to_maintenance' => true, 'notes' => 'Pantalla trizada en la esquina inferior; se cotiza el cambio de panel.'])], 2);
+
+        // 7. Extraviados: la unidad queda dada de baja y el insumo suma a lo perdido.
+        $l7 = $checkout($student($s4), 'Cableado Estructurado', 'ISD', [$item('crimpadora'), $item('rj45', 20)], 9, -8);
+        $checkin($l7, [$row($l7, 'crimpadora', 'extraviado'), $row($l7, 'rj45', 'extraviado')], 8, 'El alumno informa que perdió la crimpadora y los conectores en la salida a terreno.');
+
+        // 8. Insumo devuelto dañado: suma a «en reparación» del insumo.
+        $t3 = $teacher('docente3@sgia.cl');
+        $l8 = $checkout(['borrower_name' => $t3->name], 'Electrónica Digital', 'AP', [$item('estano', 2)], 4, -3, $t3);
+        $checkin($l8, [$row($l8, 'estano', 'dañado')], 3);
+    }
+
+    /**
+     * Mantenciones por MaintenanceRecordService, un caso por valor: en curso propia, externa y ligada a un informe;
+     * finalizada operativa con todo el checklist (REV-C aplica) y sin REV-C; finalizada en baja; anulada; fichas en
+     * papel (propia y externa con OC) y un documento de cada tipo con vigencia vencida, vigente y sin vigencia.
+     */
+    private function maintenanceCases(User $panolero, Collection $teachers, $suppliers, $products, $locations): void
+    {
+        $service = app(MaintenanceRecordService::class);
+        $unit = fn (string $key) => EquipmentUnit::where('product_id', $products[$key]->id)
+            ->where('status', EquipmentUnit::STATUS_AVAILABLE)->orderByDesc('id')->firstOrFail();
+        $open = fn (string $key, array $data) => $service->start($unit($key), $data + ['execution_mode' => MaintenanceRecord::MODE_OWN], $panolero);
+        $checklist = ['rev_a_approved' => true, 'rev_b_approved' => true, 'pfg_approved' => true];
+
+        $open('router', ['maintenance_type' => MaintenanceRecord::TYPE_PREVENTIVE, 'technical_notes' => 'Actualización de IOS y limpieza de ventiladores.']);
+        $calibration = $open('multimetro', [
+            'maintenance_type' => MaintenanceRecord::TYPE_CALIBRATION, 'execution_mode' => MaintenanceRecord::MODE_EXTERNAL,
+            'external_supplier_id' => $suppliers['microtec']->id, 'technical_notes' => 'Enviado a calibrar con certificado trazable.',
+        ]);
+
+        // Ligada a un informe abierto: el informe pasa a «en reparación».
+        $apUnit = $unit('ap');
+        $report = $this->formReport($teachers->firstWhere('email', 'docente4@sgia.cl'), [
+            'subject' => 'Telecomunicaciones I', 'location_id' => $locations['Laboratorio de Redes R-204']->id,
+            'product_id' => $products['ap']->id, 'equipment_unit_id' => $apUnit->id,
+            'problems' => [['type' => IncidentReport::PROBLEM_EQUIPMENT_FAILURE, 'description' => 'El access point se reinicia cada 20 minutos.']],
+        ]);
+        $service->start($apUnit, [
+            'maintenance_type' => MaintenanceRecord::TYPE_CORRECTIVE, 'execution_mode' => MaintenanceRecord::MODE_OWN,
+            'incident_report_id' => $report->id, 'technical_notes' => 'Se revisa la fuente PoE y el firmware.',
+        ], $panolero);
+
+        // Finalizada operativa, externa, con todo el checklist, repuestos, costo y OC del proveedor.
+        $full = $open('notebook', [
+            'maintenance_type' => MaintenanceRecord::TYPE_CORRECTIVE, 'execution_mode' => MaintenanceRecord::MODE_EXTERNAL,
+            'external_supplier_id' => $suppliers['compintegral']->id, 'technical_notes' => 'Batería sin carga y bisagra suelta.',
+        ]);
+        $service->update($full, $checklist + [
+            'rev_c_approved' => true, 'requires_additional_maintenance' => true, 'applies_recf' => true, 'repair_cost' => 85000,
+            'spare_parts_used' => 'Batería original Lenovo 45 Wh y bisagra derecha', 'purchase_order_number' => '4500000987',
+        ], $panolero);
+        $service->finish($full, MaintenanceRecord::RESULT_OPERATIONAL, null, $panolero, 'Cambio de batería y bisagra; prueba de 24 horas sin fallas.', now()->subDays(10));
+
+        // Finalizada operativa con medios propios, sin REV-C (no aplica) y sin costo.
+        $simple = $open('cautin', ['maintenance_type' => MaintenanceRecord::TYPE_PREVENTIVE]);
+        $service->update($simple, $checklist + ['rev_c_approved' => null], $panolero);
+        $service->finish($simple, MaintenanceRecord::RESULT_OPERATIONAL, 'Punta cambiada; toma temperatura en 30 s.', $panolero, 'Cambio de punta y limpieza de la estación.', now()->subDays(20));
+
+        // Finalizada en baja: la unidad queda dada de baja.
+        $dead = $open('raspberry', ['maintenance_type' => MaintenanceRecord::TYPE_CORRECTIVE, 'technical_notes' => 'Cortocircuito en la alimentación.']);
+        $service->finish($dead, MaintenanceRecord::RESULT_WRITE_OFF, 'No tiene reparación: se da de baja.', $panolero, null, now()->subDays(15));
+
+        // Anulada: la unidad vuelve a su estado.
+        $service->cancel($open('switch', ['maintenance_type' => MaintenanceRecord::TYPE_PREVENTIVE]), 'Se abrió por error: la revisión era de otro switch.', $panolero);
+
+        // Fichas en papel (mantenciones ya hechas): propia y externa con OC y costo.
+        $paperUnit = EquipmentUnit::where('product_id', $products['osciloscopio']->id)->orderBy('id')->firstOrFail();
+        $service->recordHistorical(EquipmentUnit::where('product_id', $products['proyector']->id)->orderBy('id')->firstOrFail(), [
+            'performed_at' => now()->subMonths(5)->toDateString(), 'maintenance_type' => MaintenanceRecord::TYPE_PREVENTIVE,
+            'execution_mode' => MaintenanceRecord::MODE_OWN, 'activity_description' => 'Limpieza de filtro y lente.',
+        ], $panolero);
+        $paper = $service->recordHistorical($paperUnit, [
+            'performed_at' => now()->subYear()->toDateString(), 'maintenance_type' => MaintenanceRecord::TYPE_CALIBRATION,
+            'execution_mode' => MaintenanceRecord::MODE_EXTERNAL, 'external_supplier_id' => $suppliers['microtec']->id,
+            'activity_description' => 'Calibración anual de los 4 canales.', 'purchase_order_number' => '4500000412', 'repair_cost' => 65000,
+            'technical_notes' => 'Certificado N° CAL-2025-118.',
+        ], $panolero);
+
+        // Documentos: uno de cada tipo, con vigencia vencida, vigente o sin vigencia.
+        $document = function (EquipmentUnit|int $unit, string $type, string $title, ?string $validUntil, ?MaintenanceRecord $record = null) use ($panolero): void {
+            $unitId = $unit instanceof EquipmentUnit ? $unit->id : $unit;
+            $content = $this->demoPdf($title, 'Documento de demostración de SGIA.');
+            $path = MaintenanceDocument::DIRECTORY.'/demo-'.Str::uuid().'.pdf';
+            Storage::disk('local')->put($path, $content);
+            MaintenanceDocument::create([
+                'equipment_unit_id' => $unitId, 'maintenance_record_id' => $record?->id, 'uploaded_by' => $panolero->id,
+                'document_type' => $type, 'title' => $title, 'file_path' => $path, 'original_name' => Str::slug($title).'.pdf',
+                'size_bytes' => strlen($content), 'valid_until' => $validUntil,
+            ]);
+        };
+        $document($paperUnit, MaintenanceDocument::TYPE_CALIBRATION_CERTIFICATE, 'Certificado de calibración 2025', now()->subMonth()->toDateString(), $paper);
+        $document($calibration->equipment_unit_id, MaintenanceDocument::TYPE_CALIBRATION_CERTIFICATE, 'Certificado de calibración vigente', now()->addMonths(11)->toDateString(), $calibration);
+        $document($full->equipment_unit_id, MaintenanceDocument::TYPE_TECHNICAL_REPORT, 'Informe técnico de reparación', null, $full);
+        $document(EquipmentUnit::where('product_id', $products['proyector']->id)->orderBy('id')->firstOrFail(), MaintenanceDocument::TYPE_MANUAL, 'Manual de usuario PowerLite X49', null);
+        $document(EquipmentUnit::where('product_id', $products['tablet']->id)->orderBy('id')->firstOrFail(), MaintenanceDocument::TYPE_WARRANTY, 'Garantía del fabricante (2 años)', now()->addYear()->toDateString());
+        $document(EquipmentUnit::where('product_id', $products['router']->id)->orderBy('id')->firstOrFail(), MaintenanceDocument::TYPE_OTHER, 'Respaldo de configuración inicial', null);
+    }
+
+    /**
+     * Inventario: equipo retirado con sus unidades dadas de baja, código de activo por unidad (uno por unidad y uno
+     * repetido, que queda con sufijo), fotos de producto y categoría Oracle.
+     */
+    private function inventoryCases(User $admin, $products): void
+    {
+        $units = app(EquipmentUnitService::class);
+
+        $retired = $products['proyector_viejo'];
+        EquipmentUnit::where('product_id', $retired->id)->update(['status' => EquipmentUnit::STATUS_WRITTEN_OFF, 'next_maintenance_at' => null]);
+        $units->syncProductCounters($retired);
+
+        foreach (EquipmentUnit::where('product_id', $products['notebook']->id)->orderBy('id')->take(4)->get() as $i => $unit) {
+            $units->assignAssetCode($unit, sprintf('AF-2023-%04d', 311 + $i));
+        }
+        foreach (EquipmentUnit::where('product_id', $products['nas']->id)->orderBy('id')->get() as $unit) {
+            $units->assignAssetCode($unit, 'AF-2024-0077');
+        }
+
+        foreach (['notebook' => [214, 226, 240], 'impresora3d' => [250, 236, 214], 'utp' => [222, 240, 226]] as $key => $rgb) {
+            $path = "products/photos/demo-{$key}.png";
+            Storage::disk('local')->put($path, $this->png($products[$key]->name, $rgb, 480, 360));
+            $products[$key]->forceFill(['photo_path' => $path, 'updated_by' => $admin->id])->saveQuietly();
+        }
+
+        if ($oracle = OracleCategory::query()->orderBy('id')->first()) {
+            Product::whereKey([$products['notebook']->id, $products['tablet']->id, $products['nas']->id])->update(['oracle_category_id' => $oracle->id]);
+        }
+    }
+
+    /**
+     * Facturas en cada estado fuera del flujo principal: borrador subido sin confirmar (OC en camino), directa sin OC,
+     * anulada con su razón e histórica (compra anterior, sin descuento ni stock); y un presupuesto 2025 cerrado.
+     */
+    private function invoiceCases(User $director, $products, $budgets, $careers): void
+    {
+        $intakes = app(InvoiceIntakeService::class);
+        $line = fn (string $key, int $qty) => ['product_id' => $products[$key]->id, 'quantity' => $qty, 'unit_price' => (float) $products[$key]->reference_price];
+        $draft = function (string $number, string $key, int $qty, array $attributes, int $daysAgo) use ($director, $products): InvoiceIntake {
+            $intake = InvoiceIntake::create($attributes + [
+                'user_id' => $director->id, 'pdf_path' => $this->storeInvoiceFile("factura-{$number}.pdf", $number),
+                'document_number' => $number, 'status' => InvoiceIntake::STATUS_DRAFT,
+                'raw_ocr_payload' => [
+                    'invoice_number' => $number, 'supplier_id' => $products[$key]->supplier_id, 'ocr_available' => true,
+                    'items' => [['name' => mb_strtoupper($products[$key]->name), 'quantity' => $qty, 'unit_price' => (float) $products[$key]->reference_price, 'area' => null]],
+                ],
+            ]);
+            $at = now()->subDays($daysAgo);
+            $intake->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
+
+            return $intake;
+        };
+
+        // Borrador: la factura de la OC en camino (Zenner) ya subida y leída, sin confirmar.
+        $inTransit = Purchase::where('status', Purchase::STATUS_IN_TRANSIT)->orderBy('id')->firstOrFail();
+        $draft('9137', 'tarjeta', 1, ['annual_budget_id' => $inTransit->annual_budget_id, 'purchase_id' => $inTransit->id], 1);
+
+        // Directa (sin orden de compra).
+        $direct = $draft('4471', 'hdmi', 6, ['annual_budget_id' => $budgets['II']->id, 'without_purchase' => true], 12);
+        $intakes->confirm($direct, '4471', [$line('hdmi', 6)], $director->id, withoutPurchase: true);
+
+        // Anulada con su razón: revierte stock y presupuesto.
+        $voided = $draft('4480', 'pendrive', 10, ['annual_budget_id' => $budgets['IC']->id, 'without_purchase' => true], 18);
+        $intakes->confirm($voided, '4480', [$line('pendrive', 10)], $director->id, withoutPurchase: true);
+        $intakes->cancel($voided->refresh(), $director->id, 'El proveedor emitió una nota de crédito: la reemplaza la factura 4495.');
+
+        // Histórica: compra de un año anterior, registrada sin descontar presupuesto ni sumar stock.
+        $history = $draft('3120', 'switch', 2, ['annual_budget_id' => null], 40);
+        $intakes->confirmHistorical($history, '3120', [$line('switch', 2)], $director->id, 'Compra de 2025 registrada para completar el historial del laboratorio R-204.', $careers['ISD']);
+
+        // Año cerrado: presupuesto 2025 del área de Informática casi consumido.
+        AnnualBudget::create([
+            'career_id' => $careers['II'], 'year' => 2025, 'initial_amount' => 38_000_000, 'available_amount' => 1_250_000,
+            'reserved_amount' => 0, 'created_by' => $director->id, 'updated_by' => $director->id,
+        ]);
+    }
+
+    /** Informe del formulario nuevo con firma (PNG en el disco privado), como lo deja IncidentReportService. */
+    private function formReport(User $reporter, array $data): IncidentReport
+    {
+        $signature = 'incidents/signatures/demo-'.Str::uuid().'.png';
+        Storage::disk('local')->put($signature, $this->png($data['teacher_name'] ?? $reporter->name, [255, 255, 255], 320, 120, true));
+        $at = now()->subHours(mt_rand(1, 6));
+
+        $report = IncidentReport::create($data + [
+            'code' => IncidentReport::generateUniqueCode(), 'reported_by' => $reporter->id, 'teacher_name' => $reporter->name,
+            'title' => 'Informe de novedades — '.$data['subject'], 'description' => collect($data['problems'])->pluck('description')->join(' '),
+            'severity' => IncidentReport::SEVERITY_MEDIUM, 'request_type' => IncidentReport::REQUEST_FAILURE,
+            'status' => IncidentReport::STATUS_REPORTED, 'report_date' => $at->toDateString(),
+            'signature_path' => $signature, 'signed_at' => $at,
+        ]);
+        $report->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
+
+        return $report;
+    }
+
+    /** Imagen PNG de demostración: un rótulo sobre un color, o un trazo de firma. */
+    private function png(string $label, array $rgb, int $width, int $height, bool $signature = false): string
+    {
+        $image = imagecreatetruecolor($width, $height);
+        imagefilledrectangle($image, 0, 0, $width, $height, (int) imagecolorallocate($image, ...$rgb));
+        $ink = (int) imagecolorallocate($image, 40, 44, 90);
+        if ($signature) {
+            for ($x = 12; $x < $width - 16; $x += 3) {
+                imageline($image, $x, (int) ($height / 2 + sin($x / 11) * 22), $x + 3, (int) ($height / 2 + sin(($x + 3) / 11) * 22), $ink);
+            }
+        }
+        imagestring($image, 4, 12, $height - 24, mb_convert_encoding($label, 'ISO-8859-1', 'UTF-8'), $ink);
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+
+    private function demoPdf(string $title, string $body): string
+    {
+        $dompdf = new Dompdf;
+        $dompdf->loadHtml('<html><body style="font-family: DejaVu Sans, sans-serif; padding: 40px;"><h1 style="font-size: 20px;">'.e($title)
+            .'</h1><p style="font-size: 13px; color: #555;">'.e($body).'</p></body></html>');
+        $dompdf->render();
+
+        return (string) $dompdf->output();
     }
 }

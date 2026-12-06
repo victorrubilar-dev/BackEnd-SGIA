@@ -91,6 +91,11 @@ EOF
 # Ambas instancias corren el planificador; cada tarea usa onOneServer (routes/console.php).
 echo '* * * * * www-data cd /var/www/sgia && php artisan schedule:run >> /dev/null 2>&1' > /etc/cron.d/sgia-schedule
 
+# Alerta de disco > 80 %, RAM > 85 % o /api/health caído (BD o almacenamiento), cada 5 min.
+aws s3 cp "s3://$BUCKET/ops/sgia-alert.sh" /opt/sgia/sgia-alert.sh
+chmod 700 /opt/sgia/sgia-alert.sh
+printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n*/5 * * * * root /opt/sgia/sgia-alert.sh %s %s >> /var/log/sgia-alert.log 2>&1\n' "$BUCKET" http://127.0.0.1/api/health > /etc/cron.d/sgia-alert
+
 systemctl daemon-reload
 systemctl enable --now sgia-queue
 systemctl restart php8.3-fpm nginx cron

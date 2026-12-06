@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Cajon;
 use App\Models\Career;
 use App\Models\EquipmentUnit;
+use App\Models\IncidentReport;
 use App\Models\Loan;
 use App\Models\LoanItem;
 use App\Models\Location;
@@ -259,5 +260,50 @@ class LoanCheckinScanTest extends TestCase
 
         $this->getJson('/api/loans?search='.$loan->code)->assertOk()
             ->assertJsonPath('data.0.items.0.cajon.barcode', 'L206-RACK-R1');
+    }
+
+    public function test_unit_sent_to_maintenance_needs_no_cajon_and_opens_a_corrective_maintenance_linked_to_its_report(): void
+    {
+        [$loanId, $itemId, $units] = $this->unitLoan(2);
+        $before = $units[0]->cajon_id;
+        $report = IncidentReport::factory()->create(['equipment_unit_id' => $units[0]->id, 'product_id' => $units[0]->product_id, 'status' => 'reportado']);
+
+        // El aviso del informe abierto llega en el listado que usa la devolución.
+        $this->getJson('/api/loans/'.$loanId)->assertOk()
+            ->assertJsonPath('data.items.0.units.0.open_incident_report', ['id' => $report->id, 'code' => $report->code])
+            ->assertJsonPath('data.items.0.units.1.open_incident_report', null);
+
+        $this->postJson('/api/loans/checkin', ['loan_id' => $loanId, 'items' => [
+            ['item_id' => $itemId, 'condition' => 'dañado', 'send_to_maintenance' => true, 'units' => [
+                ['id' => $units[0]->id, 'notes' => 'No imprime'],
+                ['id' => $units[1]->id],
+            ]],
+        ]])->assertOk()->assertJsonPath('data.is_returned', true);
+
+        $this->assertSame('en_reparacion', $units[0]->fresh()->status);
+        $this->assertSame($before, $units[0]->fresh()->cajon_id);
+        $this->assertSame('en_reparacion', $report->fresh()->status);
+        $this->assertDatabaseHas('maintenance_records', [
+            'equipment_unit_id' => $units[0]->id, 'incident_report_id' => $report->id, 'status' => 'en_curso',
+            'maintenance_type' => 'correctiva', 'technical_notes' => 'No imprime', 'responsible_id' => $this->warehouse->id,
+        ]);
+        $this->assertDatabaseHas('maintenance_records', [
+            'equipment_unit_id' => $units[1]->id, 'incident_report_id' => null, 'status' => 'en_curso',
+            'technical_notes' => 'Devuelta dañada de un préstamo.',
+        ]);
+        $this->assertDatabaseHas('loan_item_units', ['equipment_unit_id' => $units[0]->id, 'return_condition' => 'danado']);
+        $this->assertSame(2, Product::findOrFail($units[0]->product_id)->quantity_in_repair);
+    }
+
+    public function test_supplies_cannot_be_sent_to_maintenance(): void
+    {
+        $product = Product::factory()->create(['type' => 'insumo', 'quantity' => 0, 'stock_minimo' => 0]);
+        $loan = $this->supplyLoan($product);
+
+        $this->postJson('/api/loans/checkin', ['loan_id' => $loan->id, 'items' => [
+            ['item_id' => $loan->items[0]->id, 'condition' => 'dañado', 'send_to_maintenance' => true, 'cajon_id' => $this->shelf->id],
+        ]])->assertUnprocessable()->assertJsonValidationErrors('items.0.send_to_maintenance');
+
+        $this->assertNull($loan->items[0]->fresh()->returned_at);
     }
 }

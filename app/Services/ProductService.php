@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Cajon;
+use App\Models\Career;
 use App\Models\Location;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,9 +33,10 @@ class ProductService
     {
         $type = $validated['type'] ?? Product::TYPE_EQUIPMENT;
 
-        // Insumo: PREFIJO-CARRERA-000001 (INS-IC-000001); equipo/maqueta llevan el código en cada unidad.
+        // PREFIJO-CARRERA-000001 (INS-IC-000001). Equipo/maqueta: el mismo número que llevan sus unidades
+        // (`EQP-AP-000012` → `EQP-AP-000012-01`); sin carrera con código, uno aleatorio.
         if (empty($validated['barcode'])) {
-            $validated['barcode'] = $type === Product::TYPE_SUPPLY
+            $validated['barcode'] = $type === Product::TYPE_SUPPLY || Career::whereKey($validated['career_id'] ?? null)->whereNotNull('code')->exists()
                 ? $this->codes->forType($type, $validated['career_id'] ?? null)
                 : $this->barcodes->generateUniqueCode();
         }

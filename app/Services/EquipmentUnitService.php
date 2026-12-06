@@ -181,7 +181,9 @@ class EquipmentUnitService
     {
         return DB::transaction(function () use ($product) {
             $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
-            $base = $locked->unit_code_base ?: $this->codes->forProduct($product);
+            // Las unidades llevan el número del producto si es de sistema (`EQP-AP-000012` → `-01`, `-02`).
+            $base = $locked->unit_code_base
+                ?: (preg_match(Product::UNIT_BASE_REGEX, (string) $locked->barcode) ? $locked->barcode : $this->codes->forProduct($product));
             $last = (int) $locked->unit_code_last;
 
             do {

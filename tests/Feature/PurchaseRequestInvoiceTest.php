@@ -76,7 +76,7 @@ class PurchaseRequestInvoiceTest extends TestCase
         $intakeId = $this->uploadInvoice(['purchase_request_code' => $request->code])->assertCreated()->json('data.id');
         $this->postJson("/api/invoice-intakes/{$intakeId}/confirm", $this->confirmPayload($request))->assertOk();
 
-        $this->postJson("/api/invoice-intakes/{$intakeId}/cancel")->assertOk()->assertJsonPath('data.status', 'anulado');
+        $this->postJson("/api/invoice-intakes/{$intakeId}/cancel", ['reason' => 'Factura duplicada'])->assertOk()->assertJsonPath('data.status', 'anulado');
 
         $this->assertSame('con_oc', $request->refresh()->status);
         $this->assertEquals(1000000, $this->budget->refresh()->available_amount);
@@ -89,7 +89,7 @@ class PurchaseRequestInvoiceTest extends TestCase
         $purchase = Purchase::where('purchase_request_id', $request->id)->firstOrFail();
         $first = $this->uploadInvoice(['purchase_request_code' => $request->code])->assertCreated()->json('data.id');
         $this->postJson("/api/invoice-intakes/{$first}/confirm", $this->confirmPayload($request))->assertOk();
-        $this->postJson("/api/invoice-intakes/{$first}/cancel")->assertOk();
+        $this->postJson("/api/invoice-intakes/{$first}/cancel", ['reason' => 'Factura duplicada'])->assertOk();
         $this->assertEquals(0, $purchase->refresh()->reserved_amount);
 
         // La reserva ya se liberó con la primera factura: subir por código igual liga la OC.
@@ -104,7 +104,7 @@ class PurchaseRequestInvoiceTest extends TestCase
         $this->assertEquals(0, $this->budget->reserved_amount);
 
         // Por `purchase_id` sigue exigiendo reserva vigente (comportamiento anterior sin cambios).
-        $this->postJson("/api/invoice-intakes/{$second}/cancel")->assertOk();
+        $this->postJson("/api/invoice-intakes/{$second}/cancel", ['reason' => 'Factura duplicada'])->assertOk();
         $this->uploadInvoice(['purchase_id' => $purchase->id])->assertStatus(422)->assertJsonValidationErrors('purchase_id');
     }
 

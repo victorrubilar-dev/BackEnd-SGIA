@@ -174,6 +174,8 @@ class InvoiceIntakeController extends Controller
     {
         Gate::authorize('update', $invoiceIntake);
 
-        return new InvoiceIntakeResource($service->cancel($invoiceIntake, $request->user()->id));
+        $reason = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']])['reason'];
+
+        return new InvoiceIntakeResource($service->cancel($invoiceIntake, $request->user()->id, trim($reason)));
     }
 }

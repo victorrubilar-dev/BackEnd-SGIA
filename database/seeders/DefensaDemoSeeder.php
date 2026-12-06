@@ -18,7 +18,7 @@ use RuntimeException;
  * Caso para la defensa: 4 insumos ficticios bajo el stock mínimo (con su alerta) para recorrer el flujo
  * de compras completo. Repetible: cada vez deja el stock bajo otra vez. Las cotizaciones y la factura
  * que calzan con estos productos están en `SGIA/defensa/` (fuera de los repos).
- * Requiere los datos de RealisticDemoSeeder (bodega, cajón, carrera AP y Systelec).
+ * Requiere los datos de DemoCasesSeeder (bodega, cajón, carrera AP y Systelec), que también lo llama al final.
  */
 class DefensaDemoSeeder extends Seeder
 {
@@ -39,7 +39,7 @@ class DefensaDemoSeeder extends Seeder
         $supplier = Supplier::where('name', 'Systelec Electrónica Limitada')->first();
 
         if (! $admin || ! $location || ! $cajon || ! $career || ! $supplier) {
-            throw new RuntimeException('Faltan los datos de la demo: corre antes RealisticDemoSeeder.');
+            throw new RuntimeException('Faltan los datos de la demo: corre antes DemoCasesSeeder.');
         }
 
         $category = Category::firstOrCreate(['name' => 'Electrónica']);

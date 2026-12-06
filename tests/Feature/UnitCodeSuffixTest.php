@@ -162,4 +162,56 @@ class UnitCodeSuffixTest extends TestCase
         app(EquipmentUnitService::class)->createUnits($product, 1, ['cajon_id' => $this->cajon->id], null);
         $this->assertDatabaseHas('equipment_units', ['code' => "{$number(1)}-03"]);
     }
+
+    public function test_units_take_the_number_of_their_product(): void
+    {
+        // Equipo dado de alta por la API: el producto y sus unidades comparten el número.
+        $created = $this->postJson('/api/products', [
+            ...$this->unitPayload('AP'), 'type' => Product::TYPE_EQUIPMENT, 'name' => 'Osciloscopio de prueba', 'quantity' => 2,
+        ])->assertCreated()->json('data');
+        $this->assertMatchesRegularExpression('/^EQP-AP-\d{6}$/', $created['barcode']);
+        $this->assertSame(
+            ["{$created['barcode']}-01", "{$created['barcode']}-02"],
+            EquipmentUnit::where('product_id', $created['id'])->orderBy('id')->pluck('code')->all(),
+        );
+
+        // Producto con código de sistema propio (seeders, carga masiva): sus unidades lo reutilizan.
+        $product = $this->product();
+        $product->update(['barcode' => 'EQP-AP-955555']);
+        $this->assertSame('EQP-AP-955555-01', $this->addUnits($product, 1)[0]['code']);
+    }
+
+    public function test_migration_aligns_units_with_their_product_number(): void
+    {
+        $migration = require database_path('migrations/2026_12_05_000001_align_unit_codes_with_product_code.php');
+
+        // Producto con código de sistema y unidades con otro número: las unidades pasan al del producto.
+        $seeded = $this->product();
+        $seeded->forceFill(['barcode' => 'EQP-AP-966613', 'unit_code_base' => 'EQP-AP-966614', 'unit_code_last' => 2])->save();
+        $a = EquipmentUnit::factory()->create(['product_id' => $seeded->id, 'code' => 'EQP-AP-966614-01']);
+        $b = EquipmentUnit::factory()->create(['product_id' => $seeded->id, 'code' => 'EQP-AP-966614-02']);
+
+        // Producto con código aleatorio: toma el número de sus unidades (las etiquetas no cambian).
+        $api = $this->product();
+        $api->forceFill(['barcode' => 'SGIA-12345678', 'unit_code_base' => 'EQP-AP-966620', 'unit_code_last' => 1])->save();
+        $c = EquipmentUnit::factory()->create(['product_id' => $api->id, 'code' => 'EQP-AP-966620-01']);
+
+        // Choque con una unidad ajena: ese producto queda como estaba.
+        $clash = $this->product();
+        $clash->forceFill(['barcode' => 'EQP-AP-966630', 'unit_code_base' => 'EQP-AP-966631', 'unit_code_last' => 1])->save();
+        $d = EquipmentUnit::factory()->create(['product_id' => $clash->id, 'code' => 'EQP-AP-966631-01']);
+        EquipmentUnit::factory()->create(['product_id' => $api->id, 'code' => 'EQP-AP-966630-01']);
+
+        $migration->align();
+
+        $this->assertSame(['EQP-AP-966613-01', 'EQP-AP-966613-02'], [$a->fresh()->code, $b->fresh()->code]);
+        $this->assertSame('EQP-AP-966613', $seeded->fresh()->unit_code_base);
+        $this->assertSame('EQP-AP-966620', $api->fresh()->barcode);
+        $this->assertSame('EQP-AP-966620-01', $c->fresh()->code);
+        $this->assertSame('EQP-AP-966631-01', $d->fresh()->code);
+        $this->assertSame('EQP-AP-966631', $clash->fresh()->unit_code_base);
+
+        // La siguiente unidad sigue el número nuevo.
+        $this->assertSame('EQP-AP-966613-03', $this->addUnits($seeded, 1)[0]['code']);
+    }
 }

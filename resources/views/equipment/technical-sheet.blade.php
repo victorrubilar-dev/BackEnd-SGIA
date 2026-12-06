@@ -1,117 +1,108 @@
-@extends('pdf.layout')
-
-@section('title', 'Ficha técnica del equipo')
-@section('subtitle', $product->name)
-@section('meta')
-    @include('pdf.partials.code', ['code' => $product->barcode])
-@endsection
-@section('foot', 'Equipo #'.$product->id.' · Uso interno de las carreras técnicas')
-
+{{--
+    Ficha técnica del equipo = «Ficha de registro de mantenimiento de equipo» de INACAP («CALIBRADOR DE PRESION 3.docx»).
+    Copia el formulario institucional, no el estilo Trazo del resto de los PDFs. Una hoja por unidad física (serie y
+    código de inventario propios); un producto sin unidades sale en una sola hoja sin serie.
+--}}
 @php
-    $location = $product->cajon?->location ?? $product->location;
-    $place = $location
-        ? ($location->sala ?? $location->nombre).(($location->descripcion ?? null) ? ' · '.$location->descripcion : '')
-        : 'Sin ubicación asignada';
-    $cajon = $product->cajon?->codigo ?? $product->location?->cajon;
+    use App\Models\MaintenanceRecord;
+
+    $date = fn ($at) => $at?->locale('es')->translatedFormat('d/F/Y');
+    $checks = fn ($r) => collect(['REV-A' => $r->rev_a_approved, 'REV-B' => $r->rev_b_approved, 'REV-C' => $r->rev_c_approved, 'PRFG' => $r->pfg_approved])->filter()->keys()->implode(' , ');
+    $period = $product->requires_calibration && $product->maintenance_frequency_months
+        ? $product->maintenance_frequency_months.' '.($product->maintenance_frequency_months == 1 ? 'mes' : 'meses')
+        : '';
 @endphp
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>Ficha técnica · {{ $product->name }}</title>
+    <style>
+        @page { margin: 14mm 15mm 16mm 15mm; }
+        body { margin: 0; font-family: 'DejaVu Sans', sans-serif; font-size: 8pt; color: #000; }
+        .sheet + .sheet { page-break-before: always; }
+        .logo { height: 34pt; margin-bottom: 10pt; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
+        td, th { border: 0.75pt solid #000; padding: 4pt 5pt; vertical-align: middle; }
+        th { font-weight: bold; text-align: center; font-size: 7.5pt; }
+        .title { background: #A6A6A6; text-align: center; font-weight: bold; font-size: 10pt; padding: 6pt; }
+        .k { font-weight: bold; width: 26%; background: #D9D9D9; }
+        .k2 { font-weight: bold; width: 17%; background: #D9D9D9; }
+        .v2 { width: 33%; }
+        .band { background: #BFBFBF; height: 8pt; padding: 0; }
+        .log td { height: 18pt; text-align: center; font-weight: bold; }
+        .u { text-decoration: underline; }
+        .activity { display: block; margin-top: 2pt; font-weight: normal; font-size: 7.5pt; }
+        .sign { margin-top: 48pt; text-align: center; }
+    </style>
+</head>
+<body>
+@foreach ($units as $unit)
+    @php
+        $location = $unit?->cajon?->location ?? $product->cajon?->location ?? $product->location;
+        $records = $unit ? $unit->maintenanceRecords->where('status', MaintenanceRecord::STATUS_FINISHED) : collect();
+        $pending = $unit?->maintenanceRecords->where('status', MaintenanceRecord::STATUS_IN_PROGRESS)->sortByDesc('started_at')->first();
+        $blankRows = max(1, 8 - $records->count());
+    @endphp
+    <div class="sheet">
+        @if ($logo)<img class="logo" src="{{ $logo }}" alt="INACAP">@endif
 
-@section('content')
-    @include('pdf.partials.photo', ['photo' => $photo, 'name' => $product->name])
+        <table><tr><td class="title">FICHA DE REGISTRO DE MANTENIMIENTO DE EQUIPO</td></tr></table>
 
-    <h2>Datos del equipo</h2>
-    <table class="kv">
-        <tr>
-            <td class="k">Nombre</td><td class="v">{{ $product->name }}</td>
-            <td class="k">Código de barras</td><td class="v">@include('pdf.partials.code', ['code' => $product->barcode])</td>
-        </tr>
-        <tr>
-            <td class="k">Área o carrera</td><td class="v">{{ $product->area ?? '—' }}</td>
-            <td class="k">Estado</td><td class="v">@include('pdf.partials.status', ['label' => $product->is_active ? 'Activo' : 'Inactivo', 'tone' => $product->is_active ? 'ok' : 'neutral'])</td>
-        </tr>
-        <tr>
-            <td class="k">Stock actual / mínimo</td><td class="v">{{ $product->quantity }} / {{ $product->stock_minimo }}</td>
-            <td class="k">Registrado</td><td class="v">{{ $product->created_at?->format('d-m-Y H:i') ?? '—' }}</td>
-        </tr>
-        <tr>
-            <td class="k">Descripción</td><td class="v" colspan="3">{{ $product->description ?? 'Sin descripción registrada.' }}</td>
-        </tr>
-    </table>
-
-    <h2>Proveedor y ubicación</h2>
-    <table class="kv">
-        <tr>
-            <td class="k">Proveedor</td><td class="v">{{ $product->supplier?->name ?? 'Sin proveedor asociado' }}</td>
-            <td class="k">Sala</td><td class="v">{{ $place }}</td>
-        </tr>
-        <tr>
-            <td class="k">Contacto</td>
-            <td class="v">
-                @if ($product->supplier)
-                    {{ collect([$product->supplier->contact_name, $product->supplier->email, $product->supplier->phone])->filter()->implode(' · ') ?: '—' }}
-                @else
-                    —
-                @endif
-            </td>
-            <td class="k">Cajón</td>
-            <td class="v">
-                @if ($product->cajon)
-                    @include('pdf.partials.code', ['code' => $product->cajon->barcode ?? $product->cajon->codigo])
-                    @if ($product->cajon->descripcion)<span class="muted"> {{ $product->cajon->descripcion }}</span>@endif
-                @else
-                    {{ $cajon ?? 'Sin cajón asignado' }}
-                @endif
-            </td>
-        </tr>
-        <tr>
-            <td class="k">Categoría</td><td class="v">{{ $product->supplier?->category ?? '—' }}</td>
-            <td class="k">Actualizado</td><td class="v">{{ $product->updated_at?->format('d-m-Y H:i') ?? '—' }}</td>
-        </tr>
-    </table>
-
-    <h2>Unidades <span class="count">· {{ $unitsTotal }}</span></h2>
-    @if ($units->isEmpty())
-        <p class="empty">Este producto no tiene unidades registradas.</p>
-    @else
-        <table class="list">
-            <thead>
-                <tr><th style="width: 19%">Código</th><th style="width: 19%">Serie</th><th style="width: 15%">Estado</th><th>Ubicación</th><th style="width: 15%">Próx. mantención</th></tr>
-            </thead>
-            <tbody>
-                @foreach ($units as $unit)
-                    <tr>
-                        <td>@include('pdf.partials.code', ['code' => $unit->code])</td>
-                        <td class="nowrap">{{ $unit->serial_number ?? '—' }}</td>
-                        <td>@include('pdf.partials.status', ['value' => $unit->status])</td>
-                        <td>{{ $unit->cajon?->location?->nombre ?? '—' }}@if ($unit->cajon)<span class="sub">Cajón {{ $unit->cajon->codigo }}</span>@endif</td>
-                        <td class="nowrap">{{ $unit->next_maintenance_at?->format('d-m-Y') ?? '—' }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
+        <table>
+            <tr><td class="k">NOMBRE DEL EQUIPO</td><td>{{ $product->name }}</td></tr>
+            <tr><td class="k">TIPO DE EQUIPO</td><td>{{ $product->category?->name }}</td></tr>
+            <tr><td class="k">AREA</td><td>{{ $product->area }}</td></tr>
+            <tr><td class="k">FECHA SOLICITUD MANTENIMIENTO</td><td>{{ $date($pending?->started_at) }}</td></tr>
         </table>
-    @endif
 
-    <h2>{{ $ownReportsOnly ? 'Mis informes de novedades' : 'Historial de novedades' }} <span class="count">· {{ $reportsTotal }} en total, últimos {{ $reports->count() }}</span></h2>
-    @if ($reports->isEmpty())
-        <p class="empty">{{ $ownReportsOnly ? 'No has reportado novedades en este equipo.' : 'Este equipo no tiene informes de novedades registrados.' }}</p>
-    @else
-        <table class="list">
-            <thead>
-                <tr><th style="width: 19%">Código</th><th style="width: 11%">Fecha</th><th>Título y descripción</th><th style="width: 10%">Severidad</th><th style="width: 13%">Estado</th></tr>
-            </thead>
-            <tbody>
-                @foreach ($reports as $report)
-                    <tr>
-                        <td>@include('pdf.partials.code', ['code' => $report->code])</td>
-                        <td class="nowrap">{{ $report->created_at?->format('d-m-Y') }}</td>
-                        <td>
-                            @if ($report->title)<strong>{{ $report->title }}</strong>@endif
-                            <span class="sub">{{ \Illuminate\Support\Str::limit($report->description, 160) }}</span>
-                        </td>
-                        <td>@include('pdf.partials.status', ['value' => $report->severity, 'label' => $report->severityLabel()])</td>
-                        <td>@include('pdf.partials.status', ['value' => $report->status])</td>
-                    </tr>
-                @endforeach
-            </tbody>
+        <table>
+            {{-- shortcut: el sistema no guarda marca, modelo ni código de proyecto; quedan en blanco para llenar a mano. --}}
+            <tr><td class="k2">MARCA</td><td class="v2"></td><td class="k2">MODELO</td><td class="v2"></td></tr>
+            <tr><td class="k2">UBICACIÓN</td><td class="v2">{{ $location?->storeroom?->name ?? $location?->nombre }}</td><td class="k2">SERIE</td><td class="v2">{{ $unit?->serial_number }}</td></tr>
         </table>
-    @endif
-@endsection
+
+        <table>
+            <tr><td class="k2">CODIGO INVENTARIO</td><td class="v2">{{ $unit ? ($unit->codigo_activo ?? $unit->code) : ($product->codigo_activo ?? $product->barcode) }}</td><td class="k2">CODIGO PROYECTO</td><td class="v2"></td></tr>
+            <tr><td class="k2">PERIODO CALIBRACIÓN</td><td colspan="3">{{ $period }}</td></tr>
+        </table>
+
+        <table class="log">
+            <tr><td colspan="6" class="band"></td></tr>
+            <tr>
+                <th colspan="2">FECHA DE REALIZACIÓN (DIA/MES/AÑO)</th>
+                <th rowspan="2" style="width: 30%">DESCRIPCION DE LA ACTIVIDAD</th>
+                <th rowspan="2" style="width: 15%">NOMBRE EMPRESA</th>
+                <th rowspan="2" style="width: 11%">ORDEN DE COMPRA</th>
+                <th rowspan="2" style="width: 11%">COSTO</th>
+            </tr>
+            <tr>
+                <th style="width: 16.5%">MANTENIMIENTO PREVENTIVO</th>
+                <th style="width: 16.5%">MANTENIMIENTO CORRECTIVO</th>
+            </tr>
+            @foreach ($records as $record)
+                @php($corrective = $record->maintenance_type === MaintenanceRecord::TYPE_CORRECTIVE)
+                <tr>
+                    <td>{{ $corrective ? '' : $date($record->finished_at) }}</td>
+                    <td>{{ $corrective ? $date($record->finished_at) : '' }}</td>
+                    {{-- Checklist aprobado como en el formulario y debajo la actividad realizada (los registros antiguos solo traen notas técnicas). --}}
+                    @php($activity = $record->activity_description ?? $record->technical_notes)
+                    <td>{{ $checks($record) }}@if ($activity)<span class="activity">{{ $activity }}</span>@endif</td>
+                    <td><span class="u">{{ $record->externalSupplier?->name ?? 'Interno' }}</span></td>
+                    <td>{{ $record->purchase_order_number }}</td>
+                    <td>{{ (float) $record->repair_cost > 0 ? '$'.number_format((float) $record->repair_cost, 0, ',', '.') : '' }}</td>
+                </tr>
+            @endforeach
+            @for ($i = 0; $i < $blankRows; $i++)
+                <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            @endfor
+        </table>
+
+        <div class="sign">
+            ___________________________<br>
+            Nombre – Firma Colaborador
+        </div>
+    </div>
+@endforeach
+</body>
+</html>

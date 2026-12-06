@@ -28,6 +28,7 @@ class InvoiceIntake extends Model
         'user_id', 'annual_budget_id', 'purchase_id', 'pdf_path', 'document_number',
         'total_deducted', 'raw_ocr_payload', 'status', 'received_at',
         'is_historical', 'historical_reason', 'career_id', 'without_purchase',
+        'cancellation_reason',
     ];
 
     protected function casts(): array

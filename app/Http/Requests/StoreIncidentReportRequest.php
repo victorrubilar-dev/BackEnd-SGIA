@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\IncidentReport;
+use App\Models\User;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -53,6 +54,11 @@ class StoreIncidentReportRequest extends FormRequest
             // Documento de respaldo opcional (REQ-13).
             'attachment' => ['nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png,webp', 'max:10240'],
             'equipment_code' => ['nullable', 'string', 'max:100'],
+            // El pañolero informa por un alumno (no tiene cuenta): su nombre reemplaza al del docente.
+            'reported_for' => [
+                Rule::prohibitedIf(fn () => $this->user()?->role !== User::ROLE_WAREHOUSE),
+                'nullable', 'string', 'max:150',
+            ],
         ];
     }
 
@@ -89,6 +95,8 @@ class StoreIncidentReportRequest extends FormRequest
             'attachment.mimes' => 'El documento debe ser PDF, Word o imagen.',
             'attachment.max' => 'El documento no puede superar los 10 MB.',
             'evidence_photo.max' => 'La foto no puede superar los 10 MB.',
+            'reported_for.prohibited' => 'Solo el pañol puede informar a nombre de otra persona.',
+            'reported_for.max' => 'El nombre no puede superar los 150 caracteres.',
         ];
     }
 }

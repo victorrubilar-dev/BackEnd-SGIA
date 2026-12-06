@@ -8,6 +8,13 @@
       "NoncurrentVersionExpiration": {"NoncurrentDays": 1}
     },
     {
+      "ID": "alertas-30-dias",
+      "Filter": {"Prefix": "alerts/"},
+      "Status": "Enabled",
+      "Expiration": {"Days": 30},
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 1}
+    },
+    {
       "ID": "pruebas-restauracion-1-anio",
       "Filter": {"Prefix": "restore-tests/"},
       "Status": "Enabled",

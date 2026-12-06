@@ -40,6 +40,12 @@ class LoanItemResource extends JsonResource
                 'status' => $unit->status,
                 'returned_at' => $unit->pivot->returned_at ? Carbon::parse($unit->pivot->returned_at)->toIso8601String() : null,
                 'return_condition' => $unit->pivot->return_condition,
+                // Aviso «tiene un informe de novedades» en la devolución (GET /loans y /loans/{id}).
+                ...($unit->relationLoaded('openIncidentReport') ? [
+                    'open_incident_report' => $unit->openIncidentReport
+                        ? ['id' => $unit->openIncidentReport->id, 'code' => $unit->openIncidentReport->code]
+                        : null,
+                ] : []),
                 // Ubicación física de la unidad (no la del producto), para que el pañol la retire.
                 ...$this->unitPlace($unit),
             ])->values()),

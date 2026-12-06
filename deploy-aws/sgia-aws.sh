@@ -228,6 +228,7 @@ case $cmd in
     echo "Últimos respaldos:"; aws s3 ls "s3://$BUCKET/backups/db/" | tail -3
     echo "Respaldos fallidos:"; aws s3 ls "s3://$BUCKET/backups/status/" | tail -3 || true
     echo "Última prueba de restauración:"; aws s3 ls "s3://$BUCKET/restore-tests/" | tail -1 || true
+    echo "Alertas de disco, RAM o salud (últimas):"; aws s3 ls "s3://$BUCKET/alerts/" --recursive | tail -5 || true
     ;;
   ssh) init; remote "${1:?destino}" "${@:2}" ;;
   backup-now) init; remote db-primary sudo /opt/sgia/sgia-backup.sh ;;

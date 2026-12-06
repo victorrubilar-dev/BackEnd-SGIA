@@ -19,6 +19,7 @@ Internet ──443/80──> NLB público (2 IP elásticas, subredes públicas A
                        ▼
           PostgreSQL 16 primario (datos A) ──streaming──> réplica (datos B)
           cron: respaldo 23:50, restauración 1er domingo 03:00, VACUUM, certificado
+          (web, API y BD: alerta de disco/RAM cada 5 min → S3 alerts/)
                        │
                        ▼
           S3 privado (versiones, cifrado): releases/, config/, backups/ (30 días), restore-tests/ (1 año)
@@ -69,7 +70,7 @@ Correo real: crea `~/.config/sgia-aws/api.extra.env` con `MAIL_MAILER=smtp`, `MA
 | `db-failover` | Promueve la réplica, apaga la primaria y mueve `db.sgia.internal` (TTL 30 s) |
 | `down` | Respaldo final y borrado del stack; el bucket con respaldos se conserva |
 
-Logs: `/var/log/sgia-bootstrap.log` (arranque), `/var/www/sgia/storage/logs/laravel.log` (API), `/var/log/sgia-backup.log`, `/var/log/sgia-restore-test.log` y `/var/log/sgia-cert.log` (BD).
+Logs: `/var/log/sgia-bootstrap.log` (arranque), `/var/www/sgia/storage/logs/laravel.log` (API), `/var/log/sgia-backup.log`, `/var/log/sgia-restore-test.log` y `/var/log/sgia-cert.log` (BD); `/var/log/sgia-alert.log` en todas.
 
 ## Respaldos (SLA-03, RPO 24 h)
 
@@ -85,6 +86,12 @@ aws s3 cp s3://<bucket>/backups/db/sgia-<fecha>.dump.enc - \
   | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:/etc/sgia/backup.key \
   | sudo -u postgres pg_restore --clean --if-exists --no-owner -d sgia
 ```
+
+## Alertas (disco, RAM y salud)
+
+`ops/sgia-alert.sh` corre cada 5 minutos en las instancias web, API y BD. Si el disco raíz supera el 80 %, la RAM el 85 % o, en la API, `GET /api/health` no responde 200 (BD o almacenamiento caídos), deja `s3://<bucket>/alerts/<fecha>/<instancia>.txt` con la última lectura del día. `./sgia-aws.sh status` muestra las últimas cinco; el ciclo de vida las borra a los 30 días. No envía correo: hay que mirar `status`.
+
+Las instancias de BD solo toman el cron al crearse: en un stack ya levantado, entra con `ssh db-primary` / `ssh db-standby` y copia la línea de `/etc/cron.d/sgia-alert` de `ops/bootstrap-db.sh` (web y API lo toman en el siguiente `deploy`).
 
 ## Después de un failover
 
@@ -110,5 +117,5 @@ La IP de la nueva primaria sale en `./sgia-aws.sh status`, y `REPL_PASSWORD` est
 - **DuckDNS** apunta a una de las dos IP del NLB: si cae ese nodo del NLB (zona A), el dominio no responde aunque las instancias de la zona B sigan bien.
 - **Un solo NAT** (zona A): si cae, las instancias no instalan paquetes ni llaman a Textract o al correo, pero el sitio sigue sirviendo.
 - **SSL a la BD** con `sslmode=require`: el tráfico va cifrado, pero no se verifica el certificado (autofirmado de Ubuntu).
-- **Sin alarmas** (CloudWatch o SNS): las fallas de respaldo o de restauración se ven con `status` o en S3.
+- **Alertas sin aviso activo**: las de disco, RAM y salud, y las fallas de respaldo o restauración, quedan en S3 y se ven con `status`; no hay correo, CloudWatch ni SNS.
 - **Por verificar en AWS**: que el Learner Lab permita EC2 Instance Connect Endpoint, EFS, zonas privadas de Route 53 y que `LabRole` cubra Textract. La CSP de nginx también hay que probarla en el navegador.

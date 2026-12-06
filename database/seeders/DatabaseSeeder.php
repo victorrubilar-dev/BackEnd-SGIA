@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Cajon;
 use App\Models\Location;
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -125,5 +126,10 @@ class DatabaseSeeder extends Seeder
 
         // REQ-22: plano de prueba (zonas, estantes y cajones asignados) en cada ubicación.
         $this->call(MapaSalasDemoSeeder::class);
+
+        // Datos de demostración con todos los casos, solo en local y con la BD sin productos (no en tests).
+        if (app()->environment('local') && ! Product::exists()) {
+            $this->call(DemoCasesSeeder::class);
+        }
     }
 }

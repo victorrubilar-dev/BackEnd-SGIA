@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
 /**
@@ -104,6 +105,20 @@ class EquipmentUnit extends Model
     public function incidentReports(): HasMany
     {
         return $this->hasMany(IncidentReport::class);
+    }
+
+    /**
+     * Informe de novedades sin cerrar más reciente: aviso en la devolución del préstamo y vínculo
+     * de la mantención que se abre desde ahí.
+     *
+     * @return HasOne<IncidentReport, $this>
+     */
+    public function openIncidentReport(): HasOne
+    {
+        return $this->hasOne(IncidentReport::class)->ofMany(
+            ['id' => 'max'],
+            fn (Builder $query) => $query->whereNotIn('incident_reports.status', IncidentReport::FINAL_STATUSES),
+        );
     }
 
     /** @return HasMany<MaintenanceRecord, $this> */

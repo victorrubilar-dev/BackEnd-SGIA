@@ -119,7 +119,7 @@ class BudgetReportTest extends TestCase
         $this->assertSame([['Proveedor Uno', '150000.00']], collect($bySupplier->json('data'))->map(fn ($r) => [$r['label'], $r['amount']])->all());
 
         // Un ingreso anulado deja de contar.
-        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel")->assertOk();
+        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel", ['reason' => 'Factura duplicada'])->assertOk();
         $this->getJson("/api/budgets/{$this->budget->id}/spending")->assertJsonPath('total', '0.00')->assertJsonCount(0, 'data');
 
         $this->getJson("/api/budgets/{$this->budget->id}/spending?group_by=otro")->assertStatus(422)->assertJsonValidationErrors('group_by');

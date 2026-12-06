@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
 /**
  * Proveedores de demostración, todos con área y al menos 3 activos por área, para poder
  * enviar una solicitud de compra a cualquier área y recibir las 3 cotizaciones mínimas.
- * Lo usan `RealisticDemoSeeder` e `InvoiceDemoSeeder`; es idempotente (por RUT).
+ * Lo usan `DemoCasesSeeder` e `InvoiceDemoSeeder`; es idempotente (por RUT).
  */
 class DemoSupplierSeeder extends Seeder
 {

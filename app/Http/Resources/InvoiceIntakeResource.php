@@ -30,6 +30,7 @@ class InvoiceIntakeResource extends JsonResource
             'has_file' => $this->pdf_path !== null,
             'is_historical' => (bool) $this->resource->is_historical,
             'historical_reason' => $this->resource->historical_reason,
+            'cancellation_reason' => $this->resource->cancellation_reason,
             'career_id' => $this->resource->career_id,
             'raw_ocr_payload' => $this->raw_ocr_payload,
             'items' => InvoiceIntakeItemResource::collection($this->whenLoaded('items')),

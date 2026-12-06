@@ -29,11 +29,15 @@ class StoreLoanCheckinRequest extends FormRequest
             'items.*.product_id' => ['required_without:items.*.item_id', 'nullable', 'integer'],
             'items.*.condition' => ['required', 'string', Rule::in(['bueno', 'optimo', 'regular', 'dañado', 'danado', 'extraviado'])],
             'items.*.damaged' => ['nullable', 'boolean'],
+            // Equipos y maquetas: quedan en reparación con una mantención correctiva abierta, sin cajón.
+            'items.*.send_to_maintenance' => ['sometimes', 'boolean'],
             // Equipos y maquetas: unidades escaneadas y su cajón; insumos: `cajon_id` (ver LoanService::checkin).
             'items.*.units' => ['sometimes', 'array', 'min:1'],
             'items.*.units.*' => ['array'],
             'items.*.units.*.id' => ['required', 'integer', 'distinct', 'exists:equipment_units,id'],
             'items.*.units.*.cajon_id' => ['nullable', 'integer', 'exists:cajones,id'],
+            // Detalle del daño: nota técnica de la mantención que se abre.
+            'items.*.units.*.notes' => ['nullable', 'string', 'max:1000'],
             'items.*.cajon_id' => ['nullable', 'integer', 'exists:cajones,id'],
         ];
     }
@@ -52,6 +56,7 @@ class StoreLoanCheckinRequest extends FormRequest
             'items.*.units.*.cajon_id.exists' => 'El cajón escaneado no existe.',
             'items.*.cajon_id.integer' => 'El cajón debe ser un número.',
             'items.*.cajon_id.exists' => 'El cajón escaneado no existe.',
+            'items.*.units.*.notes.max' => 'El detalle del daño no puede superar los 1000 caracteres.',
         ];
     }
 }

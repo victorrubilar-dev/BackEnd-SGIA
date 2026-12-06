@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Models\EquipmentUnit;
 use App\Models\IncidentReport;
 use App\Models\Loan;
+use App\Models\MaintenanceRecord;
 use App\Models\Product;
 use App\Models\User;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -22,28 +24,15 @@ use Symfony\Component\HttpFoundation\Response;
 class EquipmentPdfService
 {
     /**
-     * Ficha técnica formal del equipo en PDF: datos del producto,
-     * proveedor, ubicación física e historial de novedades visible para `$viewer`.
+     * Fichas técnicas de todas las unidades del producto (formulario INACAP, una hoja por unidad). Un producto sin
+     * unidades sale en una sola hoja sin serie.
      */
-    public function technicalSheet(Product $product, User $viewer): string
+    public function technicalSheet(Product $product): string
     {
-        $product->loadMissing(['supplier', 'cajon.location', 'location']);
+        // shortcut: tope de 200 hojas por PDF; paginar si un producto supera esas unidades.
+        $units = $product->units()->orderBy('id')->limit(200)->get();
 
-        $reports = $this->visibleReports($product->incidentReports(), $viewer)
-            ->with('reporter')
-            ->latest()
-            ->limit(10)
-            ->get();
-
-        return $this->render(view('equipment.technical-sheet', [
-            'product' => $product,
-            'photo' => $this->imageDataUri($product->photo_path),
-            'units' => $product->units()->with('cajon.location')->orderBy('id')->limit(200)->get(),
-            'unitsTotal' => $product->units()->count(),
-            'reports' => $reports,
-            'reportsTotal' => $this->visibleReports($product->incidentReports(), $viewer)->count(),
-            'ownReportsOnly' => ! $viewer->can('viewAny', IncidentReport::class),
-        ]));
+        return $this->inacapSheets($product, $units->isEmpty() ? [null] : $units->all());
     }
 
     /**
@@ -124,6 +113,37 @@ class EquipmentPdfService
             'photo' => $this->imageDataUri($unit->product?->photo_path),
             'ownReportsOnly' => $viewer !== null && ! $viewer->can('viewAny', IncidentReport::class),
         ]);
+    }
+
+    /**
+     * Ficha técnica de una unidad: «Ficha de registro de mantenimiento de equipo» de INACAP.
+     */
+    public function unitMaintenanceSheet(EquipmentUnit $unit): string
+    {
+        return $this->inacapSheets($unit->product, [$unit]);
+    }
+
+    /**
+     * Formulario INACAP (resources/views/equipment/technical-sheet.blade.php): mantenciones finalizadas (preventiva y
+     * calibración o correctiva) y la fecha de la solicitud en curso de cada unidad.
+     *
+     * @param  array<int, EquipmentUnit|null>  $units
+     */
+    private function inacapSheets(Product $product, array $units): string
+    {
+        $product->loadMissing(['category', 'cajon.location.storeroom', 'location.storeroom']);
+        $loaded = new EloquentCollection(array_filter($units));
+        $loaded->load(['cajon.location.storeroom', 'maintenanceRecords' => fn ($q) => $q->with('externalSupplier')
+            ->whereIn('status', [MaintenanceRecord::STATUS_FINISHED, MaintenanceRecord::STATUS_IN_PROGRESS])
+            ->orderBy('finished_at')->orderBy('id')]);
+        $logo = resource_path('images/inacap-logo.png');
+
+        return $this->render(view('equipment.technical-sheet', [
+            'product' => $product,
+            'units' => $units,
+            // dompdf necesita GD para el PNG; sin ella la ficha sale sin logo.
+            'logo' => extension_loaded('gd') ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logo)) : null,
+        ]), 'Letter', 'portrait', false);
     }
 
     /**

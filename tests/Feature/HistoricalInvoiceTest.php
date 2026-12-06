@@ -63,7 +63,7 @@ class HistoricalInvoiceTest extends TestCase
         $this->assertSame([13, 5, 0], [$stocked->fresh()->quantity, $archived->fresh()->quantity, $equipment->units()->count()]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'invoice_intake.historical']);
 
-        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel")->assertOk();
+        $this->postJson("/api/invoice-intakes/{$intake->id}/cancel", ['reason' => 'Factura duplicada'])->assertOk();
 
         $this->assertSame([3, 5], [$stocked->fresh()->quantity, $archived->fresh()->quantity]);
         $this->assertEquals(1000, $this->budget->fresh()->available_amount);

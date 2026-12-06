@@ -18,7 +18,7 @@ aws s3 cp "s3://$BUCKET/config/ops.env" /etc/sgia/ops.env
 aws s3 cp "s3://$BUCKET/config/backup.key" /etc/sgia/backup.key
 echo "BUCKET=$BUCKET" >> /etc/sgia/ops.env
 chmod 600 /etc/sgia/ops.env /etc/sgia/backup.key
-for f in sgia-backup.sh sgia-restore-test.sh sgia-cert.sh; do aws s3 cp "s3://$BUCKET/ops/$f" "/opt/sgia/$f"; done
+for f in sgia-backup.sh sgia-restore-test.sh sgia-cert.sh sgia-alert.sh; do aws s3 cp "s3://$BUCKET/ops/$f" "/opt/sgia/$f"; done
 chmod 700 /opt/sgia/*.sh
 . /etc/sgia/ops.env
 
@@ -71,6 +71,8 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 # Certificado HTTPS: emite o renueva y lo publica en S3 para las instancias web.
 17 4,16 * * * root /opt/sgia/sgia-cert.sh >> /var/log/sgia-cert.log 2>&1
 EOF
+# Alerta de disco > 80 % y RAM > 85 % cada 5 min (en los dos nodos).
+printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n*/5 * * * * root /opt/sgia/sgia-alert.sh %s %s >> /var/log/sgia-alert.log 2>&1\n' "$BUCKET" '' > /etc/cron.d/sgia-alert
 systemctl restart cron
 
 if [ "$ROLE" = primary ]; then /opt/sgia/sgia-cert.sh >> /var/log/sgia-cert.log 2>&1 || true; fi

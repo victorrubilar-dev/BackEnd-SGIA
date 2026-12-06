@@ -152,6 +152,20 @@ class IncidentReportTest extends TestCase
         Notification::assertSentTo($this->warehouse, IncidentReportNotification::class);
     }
 
+    public function test_warehouse_reports_on_behalf_of_a_student_but_a_teacher_cannot(): void
+    {
+        Sanctum::actingAs($this->warehouse);
+        $this->postJson('/api/incident-reports', $this->payload(['reported_for' => '  Pedro Alumno ']))
+            ->assertCreated()
+            ->assertJsonPath('data.teacher_name', 'Pedro Alumno')
+            ->assertJsonPath('data.reporter.id', $this->warehouse->id);
+
+        Sanctum::actingAs($this->teacher);
+        $this->postJson('/api/incident-reports', $this->payload(['reported_for' => 'Otra Persona']))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.reported_for.0', 'Solo el pañol puede informar a nombre de otra persona.');
+    }
+
     public function test_warehouse_form_is_validated(): void
     {
         Sanctum::actingAs($this->warehouse);

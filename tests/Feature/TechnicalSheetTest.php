@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\EquipmentUnit;
 use App\Models\IncidentReport;
+use App\Models\MaintenanceRecord;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -70,29 +71,38 @@ class TechnicalSheetTest extends TestCase
         $this->assertStringStartsWith('%PDF', (string) $response->getContent());
     }
 
-    public function test_technical_sheet_contains_equipment_data_and_history(): void
+    public function test_technical_sheet_has_one_inacap_form_per_unit(): void
     {
-        IncidentReport::factory()->create([
-            'product_id' => $this->product->id,
-            'title' => 'Falla en pantalla',
-            'description' => 'La pantalla del multimetro no enciende de forma consistente.',
+        $first = EquipmentUnit::factory()->create(['product_id' => $this->product->id, 'serial_number' => 'SN-FLK-01']);
+        EquipmentUnit::factory()->create(['product_id' => $this->product->id, 'serial_number' => 'SN-FLK-02']);
+        MaintenanceRecord::factory()->create([
+            'equipment_unit_id' => $first->id, 'maintenance_type' => 'correctiva', 'status' => 'finalizada',
+            'finished_at' => '2025-02-12', 'activity_description' => 'Cambio de fusible',
         ]);
 
         Sanctum::actingAs($this->director);
 
-        $response = $this->get("/api/equipment/{$this->product->id}/technical-sheet");
-
-        $response->assertStatus(200);
+        $response = $this->get("/api/equipment/{$this->product->id}/technical-sheet")->assertOk();
 
         $text = $this->pdfText((string) $response->getContent());
-
-        $this->assertStringContainsString('Ficha técnica del equipo', $text);
+        $this->assertSame(2, substr_count($text, 'FICHA DE REGISTRO DE MANTENIMIENTO DE EQUIPO'));
         $this->assertStringContainsString('Multimetro Digital Fluke', $text);
-        $this->assertStringContainsString('SGIA-7777000111', $text);
-        $this->assertStringContainsString('Falla en pantalla', $text);
+        $this->assertStringContainsString('SN-FLK-01', $text);
+        $this->assertStringContainsString('SN-FLK-02', $text);
+        $this->assertStringContainsString('12/febrero/2025', $text);
+        $this->assertStringContainsString('Cambio de fusible', $text);
     }
 
-    public function test_teacher_only_sees_their_own_reports_in_product_and_unit_sheets(): void
+    public function test_technical_sheet_of_product_without_units_is_a_single_form(): void
+    {
+        Sanctum::actingAs($this->director);
+
+        $text = $this->pdfText((string) $this->get("/api/equipment/{$this->product->id}/technical-sheet")->assertOk()->getContent());
+
+        $this->assertSame(1, substr_count($text, 'FICHA DE REGISTRO DE MANTENIMIENTO DE EQUIPO'));
+    }
+
+    public function test_teacher_only_sees_their_own_reports_in_unit_life_sheet(): void
     {
         $unit = EquipmentUnit::factory()->create(['product_id' => $this->product->id]);
         $otherTeacher = User::factory()->create(['role' => User::ROLE_TEACHER, 'is_active' => true]);
@@ -107,7 +117,7 @@ class TechnicalSheetTest extends TestCase
 
         Sanctum::actingAs($this->teacher);
 
-        foreach (["/api/equipment/{$this->product->id}/technical-sheet", "/api/equipment-units/{$unit->id}/technical-sheet"] as $url) {
+        foreach (["/api/equipment-units/{$unit->id}/technical-sheet"] as $url) {
             $text = $this->pdfText((string) $this->get($url)->assertOk()->getContent());
 
             $this->assertStringContainsString('Novedad propia', $text);
@@ -117,7 +127,7 @@ class TechnicalSheetTest extends TestCase
         }
     }
 
-    public function test_teacher_without_reports_sees_no_reports_of_others_in_sheets(): void
+    public function test_teacher_without_reports_sees_no_reports_of_others_in_life_sheet(): void
     {
         $unit = EquipmentUnit::factory()->create(['product_id' => $this->product->id]);
         IncidentReport::factory()->create([
@@ -128,7 +138,7 @@ class TechnicalSheetTest extends TestCase
 
         Sanctum::actingAs($this->teacher);
 
-        foreach (["/api/equipment/{$this->product->id}/technical-sheet", "/api/equipment-units/{$unit->id}/technical-sheet"] as $url) {
+        foreach (["/api/equipment-units/{$unit->id}/technical-sheet"] as $url) {
             $text = $this->pdfText((string) $this->get($url)->assertOk()->getContent());
 
             $this->assertStringNotContainsString('Novedad ajena', $text);
@@ -136,7 +146,7 @@ class TechnicalSheetTest extends TestCase
         }
     }
 
-    public function test_staff_sees_all_reports_in_product_and_unit_sheets(): void
+    public function test_staff_sees_all_reports_in_unit_life_sheet(): void
     {
         $unit = EquipmentUnit::factory()->create(['product_id' => $this->product->id]);
         IncidentReport::factory()->create([
@@ -153,7 +163,7 @@ class TechnicalSheetTest extends TestCase
         foreach ($staff as $user) {
             Sanctum::actingAs($user);
 
-            foreach (["/api/equipment/{$this->product->id}/technical-sheet", "/api/equipment-units/{$unit->id}/technical-sheet"] as $url) {
+            foreach (["/api/equipment-units/{$unit->id}/technical-sheet"] as $url) {
                 $text = $this->pdfText((string) $this->get($url)->assertOk()->getContent());
 
                 $this->assertStringContainsString('Novedad del docente', $text);

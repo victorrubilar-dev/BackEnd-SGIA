@@ -8,6 +8,7 @@ use App\Models\EquipmentUnit;
 use App\Models\Loan;
 use App\Models\LoanItem;
 use App\Models\Location;
+use App\Models\MaintenanceRecord;
 use App\Models\Product;
 use App\Models\Storeroom;
 use App\Models\Student;
@@ -36,6 +37,7 @@ class LoanService
     public function __construct(
         private readonly StockAlertService $stockAlertService,
         private readonly EquipmentUnitService $equipmentUnits,
+        private readonly MaintenanceRecordService $maintenance,
     ) {}
 
     /**
@@ -645,6 +647,8 @@ class LoanService
      * `units: [{id, cajon_id}]` (solo se devuelven esas; la unidad queda en el cajón
      * escaneado) e insumos `cajon_id` (debe ser su cajón registrado o, si no tenía, se
      * registra). `extraviado` no lleva cajón. El cajón debe ser del pañol del préstamo.
+     * `send_to_maintenance` (solo equipos y maquetas): las unidades quedan `danado`, sin cajón, con
+     * una mantención correctiva abierta y ligada a su informe de novedades abierto, si lo hay.
      *
      * @param  array<string, mixed>  $validated  datos validados por StoreLoanCheckinRequest
      *
@@ -678,10 +682,19 @@ class LoanService
                     ]);
                 }
 
-                $condition = $this->normalizeCondition($row['condition'], (bool) ($row['damaged'] ?? false));
+                $toMaintenance = (bool) ($row['send_to_maintenance'] ?? false);
+                $condition = $toMaintenance
+                    ? LoanItem::CONDITION_DAMAGED
+                    : $this->normalizeCondition($row['condition'], (bool) ($row['damaged'] ?? false));
+
+                if ($toMaintenance && ! $item->product?->hasUnits()) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.send_to_maintenance" => "Solo los equipos y maquetas se envían a mantención; \"{$item->name}\" es un insumo.",
+                    ]);
+                }
 
                 if ($item->product?->hasUnits()) {
-                    $this->checkinUnits($loan, $item, $row['units'] ?? [], $condition, $operator, $index, $seenUnits, $cajones);
+                    $this->checkinUnits($loan, $item, $row['units'] ?? [], $condition, $operator, $index, $seenUnits, $cajones, $toMaintenance);
                     $touchedProducts[$item->product_id] = $item->product;
 
                     continue;
@@ -900,15 +913,16 @@ class LoanService
 
     /**
      * Devuelve las unidades escaneadas del ítem (`units: [{id, cajon_id}]`); las demás siguen
-     * pendientes. Cada unidad queda en el cajón escaneado, salvo la extraviada, que no lo cambia.
+     * pendientes. Cada unidad queda en el cajón escaneado, salvo la extraviada y la que va a
+     * mantención, que no lo cambian.
      *
-     * @param  array<int, array{id: int|string, cajon_id?: int|string|null}>  $units
+     * @param  array<int, array{id: int|string, cajon_id?: int|string|null, notes?: string|null}>  $units
      * @param  array<int, int>  $seenUnits
      * @param  EloquentCollection<int, Cajon>  $cajones
      *
      * @throws ValidationException
      */
-    private function checkinUnits(Loan $loan, LoanItem $item, array $units, string $condition, User $operator, int $index, array &$seenUnits, EloquentCollection $cajones): void
+    private function checkinUnits(Loan $loan, LoanItem $item, array $units, string $condition, User $operator, int $index, array &$seenUnits, EloquentCollection $cajones, bool $toMaintenance = false): void
     {
         $pending = DB::table('loan_item_units')
             ->where('loan_item_id', $item->id)
@@ -951,7 +965,7 @@ class LoanService
 
             $seenUnits[] = $id;
 
-            if ($condition === LoanItem::CONDITION_LOST) {
+            if ($condition === LoanItem::CONDITION_LOST || $toMaintenance) {
                 continue;
             }
 
@@ -984,6 +998,12 @@ class LoanService
             ->whereIn('equipment_unit_id', $ids)
             ->update(['returned_at' => now(), 'return_condition' => $condition, 'updated_at' => now()]);
 
+        if ($toMaintenance) {
+            foreach ($units as $unit) {
+                $this->openReturnMaintenance((int) $unit['id'], $unit['notes'] ?? null, $operator);
+            }
+        }
+
         $returned = (int) $item->returned_quantity + count($ids);
         $attributes = ['returned_quantity' => $returned];
 
@@ -992,6 +1012,23 @@ class LoanService
         }
 
         $item->forceFill($attributes)->save();
+    }
+
+    /**
+     * Mantención correctiva de una unidad devuelta dañada, ligada a su informe de novedades abierto.
+     *
+     * @throws ValidationException
+     */
+    private function openReturnMaintenance(int $unitId, ?string $notes, User $operator): void
+    {
+        $unit = EquipmentUnit::with('openIncidentReport')->findOrFail($unitId);
+
+        $this->maintenance->start($unit, [
+            'maintenance_type' => MaintenanceRecord::TYPE_CORRECTIVE,
+            'execution_mode' => MaintenanceRecord::MODE_OWN,
+            'incident_report_id' => $unit->openIncidentReport?->id,
+            'technical_notes' => filled($notes) ? trim((string) $notes) : 'Devuelta dañada de un préstamo.',
+        ], $operator);
     }
 
     /**

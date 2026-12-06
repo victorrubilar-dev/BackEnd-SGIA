@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Hash;
  * director. Equipamiento simulado (cantidades inventadas) solo en los laboratorios de las tres áreas y en sus pañoles:
  * las salas de clases y los laboratorios de otras áreas no guardan material de pañol.
  * Repetible: las ubicaciones se buscan por código y el equipamiento se crea solo la primera vez.
- * Uso: php artisan db:seed --class=SedeTemucoSeeder   (después de RealisticDemoSeeder, o solo)
+ * Uso: php artisan db:seed --class=SedeTemucoSeeder   (después de DemoCasesSeeder, o solo)
  */
 class SedeTemucoSeeder extends Seeder
 {
