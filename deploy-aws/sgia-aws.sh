@@ -5,7 +5,7 @@
 #   ./sgia-aws.sh deploy          respalda la BD, compila y publica una versión nueva (reemplazo gradual, sin corte)
 #   ./sgia-aws.sh rollback [rel]  vuelve a la versión anterior (o a la indicada) sin recompilar
 #   ./sgia-aws.sh status          estado de instancias, último respaldo y última prueba de restauración
-#   ./sgia-aws.sh ssh <destino>   SSH por EC2 Instance Connect: db-primary, db-standby o un id i-...
+#   ./sgia-aws.sh ssh <destino>   comando o sesión por SSM en db-primary, db-standby o un id i-...
 #   ./sgia-aws.sh backup-now      respaldo inmediato
 #   ./sgia-aws.sh restore-test    prueba de restauración inmediata
 #   ./sgia-aws.sh db-failover     promueve la réplica a primaria y apaga la primaria actual
@@ -20,7 +20,6 @@ export AWS_DEFAULT_REGION=${AWS_REGION:-us-east-1}
 STACK=${SGIA_STACK:-sgia}
 CONFIG_DIR=${SGIA_CONFIG_DIR:-$HOME/.config/sgia-aws}
 SECRETS=$CONFIG_DIR/secrets.env
-SSH_KEY=${SSH_KEY:-$HOME/.ssh/labsuser.pem}
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 need() { for c; do command -v "$c" >/dev/null || die "falta el comando '$c'"; done; }
@@ -225,12 +224,27 @@ instance_of() {
   esac
 }
 
+# Comando como root en una instancia por SSM Run Command: el Learner Lab niega ec2-instance-connect:OpenTunnel.
+# Sin comando abre una sesión interactiva (aws ssm start-session, requiere el session-manager-plugin local).
 remote() {
-  local id
+  local id cid status
   id=$(instance_of "$1"); shift
-  [ -f "$SSH_KEY" ] || die "falta la llave $SSH_KEY (descárgala desde «AWS Details» > Download PEM)"
-  ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new \
-    -o ProxyCommand="aws ec2-instance-connect open-tunnel --instance-id %h" "ubuntu@$id" "$@"
+  if [ $# -eq 0 ]; then
+    command -v session-manager-plugin >/dev/null || die "instala el session-manager-plugin de AWS para una sesión interactiva"
+    aws ssm start-session --target "$id"
+    return
+  fi
+  cid=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript \
+    --parameters "$(php -r 'echo json_encode(["commands" => [implode(" ", array_slice($argv, 1))]]);' -- "$@")" \
+    --query Command.CommandId --output text)
+  while :; do
+    sleep 3
+    status=$(aws ssm get-command-invocation --command-id "$cid" --instance-id "$id" --query Status --output text 2>/dev/null || echo Pending)
+    case $status in Pending|InProgress|Delayed) ;; *) break ;; esac
+  done
+  aws ssm get-command-invocation --command-id "$cid" --instance-id "$id" --query StandardOutputContent --output text
+  aws ssm get-command-invocation --command-id "$cid" --instance-id "$id" --query StandardErrorContent --output text >&2
+  [ "$status" = Success ] || { echo "ERROR: el comando terminó en $status en $id" >&2; return 1; }
 }
 
 # Prueba de rendimiento y calidad (PLAN-AWS.md §4): una EC2 temporal en la subred pública corre k6 contra el dominio

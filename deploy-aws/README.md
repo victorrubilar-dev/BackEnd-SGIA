@@ -34,13 +34,13 @@ Internet ──443/80──> NLB público (2 IP elásticas, subredes públicas A
 | PostgreSQL | privada de datos 10.20.20–21.0/24 + ACL | 5432 (`hostssl`) desde la API; replicación entre nodos |
 | EFS | privada de datos | 2049 desde API y BD |
 
-Ninguna instancia tiene IP pública. El SSH de administración pasa por EC2 Instance Connect Endpoint, con la llave `vockey` del laboratorio. Las instancias salen a internet por un NAT, y S3 se alcanza por un endpoint de la VPC.
+Ninguna instancia tiene IP pública. La administración va por **SSM Run Command** (`sgia-aws.sh ssh`, `backup-now`, `restore-test`, `db-failover`): el Learner Lab niega `ec2-instance-connect:OpenTunnel` (probado el 2026-12-07), así que el EC2 Instance Connect Endpoint del stack queda sin uso. Las instancias salen a internet por un NAT, y S3 se alcanza por un endpoint de la VPC.
 
 ## Requisitos (en tu equipo)
 
 - AWS CLI v2 con las credenciales de **AWS Details** del Learner Lab en `~/.aws/credentials`. Vencen en unas 4 horas: cópialas de nuevo en cada sesión.
 - `php`, `composer`, `pnpm`, `git` y `curl` (los mismos del desarrollo).
-- La llave del laboratorio (**AWS Details → Download PEM**) en `~/.ssh/labsuser.pem` con `chmod 400`.
+- Para una sesión interactiva (`./sgia-aws.sh ssh db-primary` sin comando), el [session-manager-plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) de AWS. Los comandos sueltos no lo necesitan.
 - Un subdominio en [duckdns.org](https://www.duckdns.org) y su token.
 
 ## Primer despliegue
@@ -81,7 +81,7 @@ Con el 587 y `MAIL_SCHEME` vacío, Laravel negocia STARTTLS solo. El remitente d
 | `rollback [versión]` | Vuelve a la versión anterior (o a la indicada, ver `aws s3 ls s3://<bucket>/releases/`) sin recompilar: cancela el reemplazo en curso y reemplaza otra vez. **No revierte migraciones**: si dañaron datos, restaura el respaldo que hizo `deploy` antes de publicar (sección Respaldos) |
 | `perf-test smoke\|carga\|estres\|ocr` | Prueba de rendimiento y calidad desde una EC2 temporal (sección Pruebas) |
 | `status` | Salud de instancias, primario vigente, últimos respaldos, fallas y última prueba de restauración |
-| `ssh db-primary` / `ssh i-…` | Entrar a una instancia |
+| `ssh db-primary [comando]` / `ssh i-… [comando]` | Correr un comando como root por SSM (con su salida) o, sin comando, abrir una sesión |
 | `backup-now` / `restore-test` | Respaldo o prueba de restauración inmediata |
 | `db-failover` | Promueve la réplica, apaga la primaria y mueve `db.sgia.internal` (TTL 30 s) |
 | `down` | Respaldo final y borrado del stack; el bucket con respaldos se conserva |
@@ -151,4 +151,4 @@ La IP de la nueva primaria sale en `./sgia-aws.sh status`, y `REPL_PASSWORD` est
 - **SSL a la BD** con `sslmode=require`: el tráfico va cifrado, pero no se verifica el certificado (autofirmado de Ubuntu).
 - **Avisos por correo con remitente Gmail**: Brevo envía en nombre de `gmail.com`, que publica DMARC; pueden caer en spam. Para producción real, un dominio propio con SPF y DKIM en Brevo. El plan gratuito tiene unos 300 correos diarios.
 - **k6 sin checksum**: la generadora baja k6 `v1.0.0` de los releases oficiales de GitHub sin verificar su sha256.
-- **Por verificar en AWS**: que el Learner Lab permita EC2 Instance Connect Endpoint, EFS, zonas privadas de Route 53, la política del bucket y `run-instances` con `LabInstanceProfile` (generadora), y que `LabRole` cubra Textract y CloudWatch. La CSP de nginx también hay que probarla en el navegador.
+- **Por verificar en AWS**: que el Learner Lab permita EFS, zonas privadas de Route 53, la política del bucket y `run-instances` con `LabInstanceProfile` (generadora), y que `LabRole` cubra Textract y CloudWatch. La CSP de nginx también hay que probarla en el navegador.
