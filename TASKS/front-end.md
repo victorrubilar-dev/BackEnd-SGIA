@@ -678,5 +678,5 @@ Aditivo: `POST /api/me/reports/email` con `{ report_id, title, path, params, fro
 
 ## RUN de usuarios (dic 2026)
 
-Aditivo: `UserResource` (y `GET /api/me`) trae `run` (`12345678-9` o `null`). `POST /api/users` y `PATCH /api/users/{id}` aceptan `run` opcional: RUN chileno válido (con o sin puntos), único; `''` lo quita; `422` en `errors.run` si es inválido o está repetido. El formulario de usuarios de la web ya lo enviaba al crear (antes se ignoraba); falta enviarlo al editar.
+Aditivo: `UserResource` (y `GET /api/me`) trae `run` (`12345678-9` o `null`). `POST /api/users` y `PATCH /api/users/{id}` aceptan `run` opcional: RUN chileno válido (con o sin puntos), único; `''` lo quita; `422` en `errors.run` si es inválido o está repetido. El formulario de usuarios de la web ya lo pedía al crear (antes se ignoraba) y no deja editarlo.
 
