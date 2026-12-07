@@ -125,14 +125,4 @@ class FinanceModelsSchemaTest extends TestCase
         $this->expectException(QueryException::class);
         $supplier->delete();
     }
-
-    public function test_product_in_offer_cannot_be_deleted_via_api(): void
-    {
-        Sanctum::actingAs(User::factory()->create(['role' => User::ROLE_DIRECTOR, 'is_active' => true]));
-        $product = Product::factory()->create();
-        $contact = QuotationSupplier::create(['quotation_id' => Quotation::factory()->create()->id, 'supplier_id' => Supplier::factory()->create()->id]);
-        QuotationOfferItem::create(['quotation_supplier_id' => $contact->id, 'product_id' => $product->id, 'requested_quantity' => 1]);
-
-        $this->deleteJson('/api/products/'.$product->id)->assertStatus(422);
-    }
 }

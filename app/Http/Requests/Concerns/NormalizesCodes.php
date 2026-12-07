@@ -30,7 +30,7 @@ trait NormalizesCodes
         return [
             'codigo_activo.max' => 'El código de activo no puede superar los 30 caracteres.',
             'codigo_activo.regex' => 'El código de activo solo admite letras, números, punto, guion y guion bajo.',
-            'codigo_activo.prohibited' => 'En equipos y maquetas el código de activo se asigna a cada unidad.',
+            'codigo_activo.prohibited' => 'El código de activo va en cada unidad de equipo o maqueta; los insumos no llevan.',
         ];
     }
 }

@@ -57,8 +57,8 @@
         </table>
 
         <table>
-            {{-- shortcut: el sistema no guarda marca, modelo ni código de proyecto; quedan en blanco para llenar a mano. --}}
-            <tr><td class="k2">MARCA</td><td class="v2"></td><td class="k2">MODELO</td><td class="v2"></td></tr>
+            {{-- shortcut: el sistema no guarda código de proyecto; queda en blanco para llenar a mano. --}}
+            <tr><td class="k2">MARCA</td><td class="v2">{{ $product->brand }}</td><td class="k2">MODELO</td><td class="v2">{{ $product->model }}</td></tr>
             <tr><td class="k2">UBICACIÓN</td><td class="v2">{{ $location?->storeroom?->name ?? $location?->nombre }}</td><td class="k2">SERIE</td><td class="v2">{{ $unit?->serial_number }}</td></tr>
         </table>
 

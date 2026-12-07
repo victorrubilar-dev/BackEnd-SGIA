@@ -37,6 +37,13 @@ class UpdateProductRequest extends FormRequest
                 'regex:'.Product::NAME_REGEX,
             ],
             'description' => ['nullable', 'string'],
+            // Las maquetas las construye INACAP: sin marca ni modelo.
+            'brand' => ['sometimes', 'nullable', 'string', 'max:100', Rule::prohibitedIf(
+                fn () => $this->input('type', $product instanceof Product ? $product->type : null) === Product::TYPE_SCALE_MODEL && $this->filled('brand')
+            )],
+            'model' => ['sometimes', 'nullable', 'string', 'max:100', Rule::prohibitedIf(
+                fn () => $this->input('type', $product instanceof Product ? $product->type : null) === Product::TYPE_SCALE_MODEL && $this->filled('model')
+            )],
             'barcode' => [
                 'sometimes',
                 'string',
@@ -57,9 +64,8 @@ class UpdateProductRequest extends FormRequest
             'category_id' => ['sometimes', 'integer', 'exists:categories,id'],
             'master_code' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('products', 'master_code')->ignore($productId)],
             // Solo los insumos lo llevan en el producto; equipos y maquetas, en cada unidad.
-            'codigo_activo' => [...$this->assetCodeRules(), Rule::prohibitedIf(
-                fn () => $this->input('type', $product instanceof Product ? $product->type : null) !== Product::TYPE_SUPPLY && $this->filled('codigo_activo')
-            )],
+            // Va en cada unidad (PATCH /equipment-units/{id}); aquí solo se puede borrar el antiguo de un insumo.
+            'codigo_activo' => [...$this->assetCodeRules(), Rule::prohibitedIf(fn () => $this->filled('codigo_activo'))],
             'oracle_category_id' => ['sometimes', 'nullable', 'integer', 'exists:oracle_categories,id'],
             'career_id' => ['nullable', 'integer', 'exists:careers,id'],
             'maintenance_priority' => ['sometimes', 'string', Rule::in(Product::MAINTENANCE_PRIORITIES)],
@@ -77,6 +83,8 @@ class UpdateProductRequest extends FormRequest
             'name.regex' => 'El nombre del producto no debe contener caracteres especiales.',
             'type.in' => 'El tipo de producto debe ser equipo, insumo o maqueta.',
             'category_id.exists' => 'La categoría seleccionada no existe.',
+            'brand.prohibited' => 'Una maqueta no lleva marca.',
+            'model.prohibited' => 'Una maqueta no lleva modelo.',
             'master_code.max' => 'El código maestro no puede superar los 30 caracteres.',
             'master_code.regex' => 'El código maestro solo admite letras, números, punto, guion y guion bajo.',
             'master_code.unique' => 'El código maestro ya está asignado a otro producto.',

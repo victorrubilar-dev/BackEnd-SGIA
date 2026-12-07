@@ -22,7 +22,6 @@ use App\Services\EquipmentPdfService;
 use App\Services\EquipmentUnitService;
 use App\Services\ProductService;
 use App\Services\StockAlertService;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -73,7 +72,8 @@ class ProductController extends Controller
             $validated,
             $request->input('descripcion'),
             $request->user()?->id,
-            array_map(fn ($u) => $u['serial_number'] ?? null, $request->input('units', []))
+            array_map(fn ($u) => $u['serial_number'] ?? null, $request->validated('units', [])),
+            $request->validated('units', [])
         );
 
         return (new ProductResource($product->load(['supplier', 'cajon.location', 'location', 'oracleCategory'])))
@@ -139,28 +139,6 @@ class ProductController extends Controller
         }
 
         return new ProductResource($product->load(['supplier', 'cajon.location', 'location', 'oracleCategory']));
-    }
-
-    /**
-     * Remove the specified product from storage.
-     */
-    public function destroy(Product $product): Response|JsonResponse
-    {
-        Gate::authorize('delete', $product);
-
-        if ($product->units()->exists()) {
-            return $this->unprocessable('El producto tiene equipos registrados; dalos de baja en su lugar.', 'product', [
-                'units_count' => $product->units()->count(),
-            ]);
-        }
-
-        try {
-            $product->delete();
-        } catch (QueryException) {
-            return $this->unprocessable('El producto está referenciado por facturas o cotizaciones y no puede eliminarse; desactívalo en su lugar.', 'product');
-        }
-
-        return response()->noContent();
     }
 
     /**

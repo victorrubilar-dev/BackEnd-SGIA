@@ -171,7 +171,7 @@ class LoanUnitsTest extends TestCase
 
         $this->postJson("/api/loans/{$loan->id}/approve")->assertOk()->assertJsonCount(2, 'loan.items.0.units');
         $this->assertSame(0, $item->fresh()->delivered_quantity);
-        $this->assertSame(1, $product->fresh()->quantity);
+        $this->assertSame(3, $product->fresh()->quantity);
 
         $this->postJson("/api/loans/{$loan->id}/deliver")->assertOk();
         $this->assertSame(2, $item->fresh()->delivered_quantity);

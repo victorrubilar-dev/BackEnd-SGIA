@@ -31,6 +31,12 @@
             <td class="v">{{ $location?->nombre ?? '—' }}@if ($location?->building)<span class="muted"> · Edificio {{ $location->building }}</span>@endif @if ($location?->floor !== null)<span class="muted"> · Piso {{ $location->floor }}</span>@endif</td>
             <td class="k">Cajón</td><td class="v">@include('pdf.partials.code', ['code' => $cajon?->barcode ?? $cajon?->codigo])</td>
         </tr>
+        @if ($unit->parentUnit)
+            <tr>
+                <td class="k">Montado en la maqueta</td>
+                <td class="v" colspan="3">@include('pdf.partials.code', ['code' => $unit->parentUnit->code]) {{ $unit->parentUnit->product?->name }}</td>
+            </tr>
+        @endif
         <tr>
             <td class="k">Última mantención</td><td class="v">{{ $unit->last_maintenance_at?->format('d-m-Y') ?? '—' }}</td>
             <td class="k">Próxima mantención</td><td class="v">{{ $unit->next_maintenance_at?->format('d-m-Y') ?? '—' }}</td>
@@ -43,6 +49,12 @@
             <td class="k">Nombre</td><td class="v">{{ $product->name }}</td>
             <td class="k">Tipo</td><td class="v">{{ \App\Support\PdfLabels::label($product->type) }}</td>
         </tr>
+        @if ($product->type !== \App\Models\Product::TYPE_SCALE_MODEL)
+            <tr>
+                <td class="k">Marca</td><td class="v">{{ $product->brand ?? '—' }}</td>
+                <td class="k">Modelo</td><td class="v">{{ $product->model ?? '—' }}</td>
+            </tr>
+        @endif
         <tr>
             <td class="k">Categoría</td><td class="v">{{ $product->category?->name ?? '—' }}</td>
             <td class="k">Prioridad de mantención</td><td class="v">{{ $product->maintenance_priority ?? '—' }}</td>
@@ -52,6 +64,48 @@
             <td class="k">Frecuencia de mantención</td><td class="v">{{ $product->maintenance_frequency_months ? $product->maintenance_frequency_months.' '.($product->maintenance_frequency_months == 1 ? 'mes' : 'meses') : '—' }}</td>
         </tr>
     </table>
+
+    @if ($product->type === \App\Models\Product::TYPE_SCALE_MODEL)
+        <h2>Equipos montados <span class="count">· {{ $unit->components->count() }}</span></h2>
+        @if ($unit->components->isEmpty())
+            <p class="empty">La maqueta no tiene equipos montados.</p>
+        @else
+            <table class="list">
+                <thead><tr><th style="width: 22%">Código</th><th>Equipo</th><th style="width: 18%">Marca</th><th style="width: 18%">Modelo</th><th style="width: 16%">N° de serie</th></tr></thead>
+                <tbody>
+                    @foreach ($unit->components as $component)
+                        <tr>
+                            <td>@include('pdf.partials.code', ['code' => $component->code])</td>
+                            <td>{{ $component->product?->name }}</td>
+                            <td>{{ $component->product?->brand ?? '—' }}</td>
+                            <td>{{ $component->product?->model ?? '—' }}</td>
+                            <td>{{ $component->serial_number ?? '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        <h2>Insumos usados <span class="count">· {{ $unit->supplyHistory->count() }}</span></h2>
+        @if ($unit->supplyHistory->isEmpty())
+            <p class="empty">La maqueta no tiene insumos registrados.</p>
+        @else
+            <table class="list">
+                <thead><tr><th style="width: 22%">Código</th><th>Insumo</th><th style="width: 10%">Cantidad</th><th style="width: 13%">Desde</th><th style="width: 22%">Estado</th></tr></thead>
+                <tbody>
+                    @foreach ($unit->supplyHistory as $supply)
+                        <tr>
+                            <td>@include('pdf.partials.code', ['code' => $supply->product?->barcode])</td>
+                            <td>{{ $supply->product?->name }}</td>
+                            <td class="nowrap">{{ $supply->quantity }}</td>
+                            <td class="nowrap">{{ $supply->created_at?->format('d-m-Y') }}</td>
+                            <td>@if ($supply->removed_at)@include('pdf.partials.status', ['value' => $supply->removal_outcome]) <span class="muted">{{ $supply->removed_at->format('d-m-Y') }}</span>@else @include('pdf.partials.status', ['value' => 'en_maqueta'])@endif</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+    @endif
 
     <h2>Historial de préstamos <span class="count">· {{ $unit->loanItems->count() }}</span></h2>
     @if ($unit->loanItems->isEmpty())

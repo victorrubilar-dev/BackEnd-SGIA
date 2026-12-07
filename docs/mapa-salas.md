@@ -160,7 +160,7 @@ Restricción por pañol, salas no rectangulares, puertas y ventanas, rotación l
 
 ## Datos de prueba (fase 6, implementado, 20 nov 2026)
 
-`Database\Seeders\MapaSalasDemoSeeder`, llamado desde `DatabaseSeeder` fuera de producción y ejecutable solo con `php artisan db:seed --class=MapaSalasDemoSeeder`. Repetible: correrlo dos veces no crea nada nuevo.
+`DemoSeeder::seedLocation()` (antes `MapaSalasDemoSeeder`), que `DemoSeeder` corre en cada una de las 129 ubicaciones. Repetible: correrlo dos veces no crea nada nuevo.
 
 Por cada ubicación (`seedLocation(Location)`):
 1. **Medidas** si no tiene: sala 1000 × 600, pañol 1200 × 800, taller 1400 × 900, bodega 1600 × 1000 cm. Si ya tiene, no se tocan.
@@ -168,5 +168,5 @@ Por cada ubicación (`seedLocation(Location)`):
 3. **Estantes** `EST-A1`, `EST-A2`, `EST-A3` verticales en la zona A (largo: 60 % del alto de la zona) y `EST-B1`, `EST-B2`, `EST-C1`, `EST-C2` horizontales en B y C (cada uno 38 % del ancho de la zona, al 8 % y al 54 %). Si el lugar previsto choca con un estante existente (p. ej. `EST-1` de `PCENTRAL`) o se sale, se usa `RoomMapService::placeEstante` en la zona. Si el código ya existe en la sala, se deja.
 4. **Cajones**: si la ubicación no tiene, crea dos por estante (`A1-1`, `A1-2`…; código completo `{sala}-A1-1`). Los cajones sin estante se reparten en orden entre los estantes de la sala. Un cajón que ya tiene estante no se mueve.
 
-Test `MapaSalasDemoSeederTest`: ubicación vacía → 3 zonas, 7 estantes, 14 cajones asignados y ningún estante superpuesto ni fuera de la sala; ubicación con cajones y un estante propio → no lo pisa, asigna todos los cajones sueltos y no crea cajones nuevos; repetir no crea filas; medidas existentes no cambian.
+Test `DemoSeederMapTest`: ubicación vacía → 3 zonas, 7 estantes, 14 cajones asignados y ningún estante superpuesto ni fuera de la sala; ubicación con cajones y un estante propio → no lo pisa, asigna todos los cajones sueltos y no crea cajones nuevos; repetir no crea filas; medidas existentes no cambian.
 

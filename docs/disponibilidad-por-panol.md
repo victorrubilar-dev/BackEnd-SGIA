@@ -56,7 +56,7 @@ Roles: los mismos del listado (todos los autenticados).
 ### Límites
 
 - El dato es informativo y no reserva nada. Otra operación puede tomar la unidad antes de enviar o aprobar la solicitud, así que `POST /api/loans/requests` y `approve` siguen validando y pueden responder `422`.
-- Tampoco considera otras solicitudes pendientes ni reserva por horario futuro. Las unidades aprobadas quedan `prestado` (no cuentan) desde la aprobación hasta la devolución o hasta `end_time`, cuando `sgia:release-expired-loans` las libera sola.
+- Tampoco considera otras solicitudes pendientes ni el horario. Las solicitudes y aprobaciones sí reservan por horario con margen de 30 minutos (`docs/reserva-por-horario.md`): una unidad aprobada sigue `disponible` hasta la entrega.
 - `GET /api/products/{id}` no cambia: el panel trabaja con el listado.
 
 ## Plan de implementación

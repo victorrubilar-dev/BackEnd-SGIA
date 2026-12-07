@@ -26,11 +26,15 @@ class EquipmentUnit extends Model
 
     public const STATUS_WRITTEN_OFF = 'dado_de_baja';
 
+    /** Equipo montado dentro de una unidad de maqueta (`parent_unit_id`); no se presta por separado. */
+    public const STATUS_IN_SCALE_MODEL = 'en_maqueta';
+
     public const STATUSES = [
         self::STATUS_AVAILABLE,
         self::STATUS_ON_LOAN,
         self::STATUS_IN_REPAIR,
         self::STATUS_WRITTEN_OFF,
+        self::STATUS_IN_SCALE_MODEL,
     ];
 
     protected $attributes = [
@@ -39,6 +43,7 @@ class EquipmentUnit extends Model
 
     protected $fillable = [
         'product_id',
+        'parent_unit_id',
         'cajon_id',
         'code',
         'serial_number',
@@ -66,6 +71,46 @@ class EquipmentUnit extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * Unidad de maqueta en la que está montado este equipo.
+     *
+     * @return BelongsTo<EquipmentUnit, $this>
+     */
+    public function parentUnit(): BelongsTo
+    {
+        return $this->belongsTo(EquipmentUnit::class, 'parent_unit_id');
+    }
+
+    /**
+     * Equipos montados en esta unidad de maqueta.
+     *
+     * @return HasMany<EquipmentUnit, $this>
+     */
+    public function components(): HasMany
+    {
+        return $this->hasMany(EquipmentUnit::class, 'parent_unit_id');
+    }
+
+    /**
+     * Insumos usados en esta unidad de maqueta (los quitados quedan con `removed_at`).
+     *
+     * @return HasMany<ScaleModelSupply, $this>
+     */
+    public function supplies(): HasMany
+    {
+        return $this->hasMany(ScaleModelSupply::class)->whereNull('removed_at');
+    }
+
+    /**
+     * Todos los insumos que pasaron por la maqueta, también los quitados (hoja de vida).
+     *
+     * @return HasMany<ScaleModelSupply, $this>
+     */
+    public function supplyHistory(): HasMany
+    {
+        return $this->hasMany(ScaleModelSupply::class);
     }
 
     /** @return BelongsTo<Cajon, $this> */

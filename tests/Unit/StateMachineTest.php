@@ -39,6 +39,7 @@ class StateMachineTest extends TestCase
                 'prestado' => ['disponible', 'en_reparacion', 'dado_de_baja'],
                 'en_reparacion' => ['disponible', 'dado_de_baja'],
                 'dado_de_baja' => [],
+                'en_maqueta' => [],
             ]],
             'cotizaciones' => [QuotationStateMachine::class, [
                 'pendiente' => ['aceptada', 'rechazada'],

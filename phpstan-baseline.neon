@@ -43,12 +43,6 @@ parameters:
 			path: app/Http/Controllers/Api/LoanController.php
 
 		-
-			message: '#^Dead catch \- Illuminate\\Database\\QueryException is never thrown in the try block\.$#'
-			identifier: catch.neverThrown
-			count: 1
-			path: app/Http/Controllers/Api/ProductController.php
-
-		-
 			message: '#^Cannot call method toIso8601String\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 1
@@ -1446,8 +1440,3 @@ parameters:
 			count: 2
 			path: app/Services/UserChartService.php
 
-		-
-			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: database/seeders/DemoMetricsSeeder.php

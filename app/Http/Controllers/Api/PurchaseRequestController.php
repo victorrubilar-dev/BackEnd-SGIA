@@ -19,6 +19,7 @@ use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestQuotation;
 use App\Reports\PurchaseRequestsReport;
 use App\Reports\ReportExporter;
+use App\Services\OrderReader;
 use App\Services\PurchaseRequestService;
 use App\Services\PurchaseRequestStateMachine;
 use App\Services\QuotationReader;
@@ -199,6 +200,22 @@ class PurchaseRequestController extends Controller
         $service->issueOrder($purchaseRequest, $request->validated('order_number'), $request->file('file'), $request->user());
 
         return $this->detail($purchaseRequest)->response()->setStatusCode(201);
+    }
+
+    /** Lee el N° de la OC y la compara con la cotización elegida; no guarda. */
+    public function scanOrder(Request $httpRequest, PurchaseRequest $purchaseRequest, OrderReader $reader): JsonResponse
+    {
+        Gate::authorize('manage', $purchaseRequest);
+        $httpRequest->validate(
+            ['file' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg,webp', 'max:10240']],
+            [
+                'file.required' => 'El archivo de la orden de compra es obligatorio.',
+                'file.mimes' => 'El archivo debe ser PDF o imagen (PNG, JPG, WEBP).',
+                'file.max' => 'El archivo no puede exceder los 10MB.',
+            ],
+        );
+
+        return response()->json($reader->scan($purchaseRequest, $httpRequest->file('file')));
     }
 
     public function orderFile(PurchaseRequest $purchaseRequest): StreamedResponse

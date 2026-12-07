@@ -29,6 +29,15 @@ class EquipmentUnitResource extends JsonResource
             'serial_number' => $this->serial_number,
             'codigo_activo' => $this->codigo_activo,
             'status' => $this->status,
+            // Maqueta en la que está montado (equipos `en_maqueta`) y equipos montados (maquetas).
+            'parent_unit_id' => $this->parent_unit_id,
+            'parent_unit' => $this->whenLoaded('parentUnit', fn () => $this->parentUnit ? [
+                'id' => $this->parentUnit->id,
+                'code' => $this->parentUnit->code,
+                'product_name' => $this->parentUnit->relationLoaded('product') ? $this->parentUnit->product?->name : null,
+            ] : null),
+            'components' => EquipmentUnitResource::collection($this->whenLoaded('components')),
+            'supplies' => ScaleModelSupplyResource::collection($this->whenLoaded('supplies')),
             'cajon_id' => $this->cajon_id,
             'cajon' => new CajonResource($this->whenLoaded('cajon')),
             'location' => $this->when($locationLoaded, fn () => new LocationResource($this->cajon->location)),

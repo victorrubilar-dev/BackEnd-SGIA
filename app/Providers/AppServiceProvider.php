@@ -57,9 +57,9 @@ class AppServiceProvider extends ServiceProvider
 {
     /** Parámetros de `routes/api.php` que son IDs numéricos (model binding o `int`). */
     private const NUMERIC_ROUTE_PARAMETERS = [
-        'annualBudget', 'cajon', 'career', 'dashboardTemplate', 'equipmentUnit', 'estante', 'id', 'incidentReport',
+        'annualBudget', 'cajon', 'career', 'component', 'dashboardTemplate', 'equipmentUnit', 'estante', 'id', 'incidentReport',
         'invoiceIntake', 'loan', 'location', 'maintenanceDocument', 'maintenanceRecord', 'product', 'purchase',
-        'purchaseRequest', 'quotation', 'reportSubscription', 'session', 'stockAlert', 'storeroom', 'student', 'supplier', 'tokenId',
+        'purchaseRequest', 'quotation', 'reportSubscription', 'session', 'stockAlert', 'storeroom', 'student', 'supplier', 'supply', 'tokenId',
         'user', 'userChart', 'zona',
     ];
 

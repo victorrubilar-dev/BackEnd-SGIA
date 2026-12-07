@@ -68,7 +68,6 @@ Se mantienen `loan_id`, `general_notes`, `items[].item_id` o `product_id`, `cond
 
 - Varias filas pueden apuntar al mismo ítem de equipo con distinta condición (una unidad buena y otra dañada). Una unidad no puede aparecer dos veces.
 - Estados de la unidad, sin cambios: `bueno`/`regular` → `disponible`, `dañado` → `en_reparacion`, `extraviado` → `dado_de_baja`.
-- La liberación automática de préstamos vencidos (`sgia:release-expired-loans`) no pasa por este request y sigue sin cajón.
 - La respuesta mantiene su forma; las unidades devueltas traen su `cajon` actualizado.
 
 ```json

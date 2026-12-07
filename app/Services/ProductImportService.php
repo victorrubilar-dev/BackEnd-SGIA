@@ -326,7 +326,9 @@ class ProductImportService
             $errors[] = 'Falta la carrera para generar el código.';
         }
 
-        if (isset($data['codigo_activo']) && $hasUnits && $action === 'actualizar') {
+        if (isset($data['codigo_activo']) && ! $hasUnits) {
+            $errors[] = 'Los insumos no llevan código de activo; va en cada unidad de equipo o maqueta.';
+        } elseif (isset($data['codigo_activo']) && $action === 'actualizar') {
             $errors[] = 'El código de activo de equipos y maquetas va en cada unidad.';
         }
 
@@ -336,11 +338,7 @@ class ProductImportService
     /** @param  array<string, mixed>  $data */
     private function create(array $data, int $userId): void
     {
-        // En equipos y maquetas el código de activo va en cada unidad, no en el producto.
-        if ($data['type'] !== Product::TYPE_SUPPLY) {
-            unset($data['codigo_activo']);
-        }
-
+        // El código de activo de la fila va a cada unidad creada (ProductService::register).
         $this->products->register($data, null, $userId);
     }
 
@@ -368,7 +366,7 @@ class ProductImportService
     {
         $product = Product::findOrFail($match->id);
         $changes = array_intersect_key($data, array_flip([
-            'name', 'description', 'category_id', 'supplier_id', 'stock_minimo', 'reference_price', 'master_code', 'codigo_activo',
+            'name', 'description', 'category_id', 'supplier_id', 'stock_minimo', 'reference_price', 'master_code',
         ]));
 
         $product->fill($changes + ['updated_by' => $userId])->save();

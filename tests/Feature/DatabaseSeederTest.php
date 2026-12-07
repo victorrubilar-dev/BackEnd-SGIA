@@ -2,9 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\Cajon;
 use App\Models\Career;
-use App\Models\Location;
+use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -16,26 +15,27 @@ class DatabaseSeederTest extends TestCase
 {
     use DatabaseTransactions;
 
-    public function test_seeder_creates_admin_locations_and_cajones(): void
+    /** Fuera de local solo los catálogos y las cuentas de prueba: la sede de demostración la arma DemoSeeder. */
+    public function test_seeder_creates_catalogs_and_test_accounts_without_demo_data(): void
     {
         $this->seed();
 
         $this->assertDatabaseHas('users', ['email' => 'admin@sgia.cl', 'role_id' => Role::idFor(User::ROLE_ADMIN)]);
-        $this->assertGreaterThan(0, Location::count());
-        $this->assertGreaterThan(0, Cajon::count());
+        $this->assertDatabaseHas('users', ['email' => 'panol@sgia.cl', 'role_id' => Role::idFor(User::ROLE_WAREHOUSE)]);
         $this->assertDatabaseHas('careers', ['name' => 'Analista Programador', 'level' => Career::LEVEL_TECHNICIAN]);
+        $this->assertSame(0, Product::count());
     }
 
     public function test_seeder_is_idempotent(): void
     {
         $this->seed();
-        $locations = Location::count();
-        $cajones = Cajon::count();
+        $users = User::count();
+        $careers = Career::count();
 
         $this->seed();
 
-        $this->assertSame($locations, Location::count());
-        $this->assertSame($cajones, Cajon::count());
+        $this->assertSame($users, User::count());
+        $this->assertSame($careers, Career::count());
     }
 
     public function test_seeder_creates_nothing_in_production_without_admin_password(): void
@@ -54,12 +54,13 @@ class DatabaseSeederTest extends TestCase
     {
         $this->app['env'] = 'production';
         config(['sgia.seed_admin_password' => 'Clave-Segura-9']);
-        $before = Location::count();
+        $before = User::count();
 
         $this->app->make(DatabaseSeeder::class)->run();
 
         $admin = User::where('email', 'admin@sgia.cl')->firstOrFail();
         $this->assertTrue(Hash::check('Clave-Segura-9', $admin->password));
-        $this->assertSame($before, Location::count());
+        $this->assertSame($before + 1, User::count());
+        $this->assertSame(0, Product::count());
     }
 }

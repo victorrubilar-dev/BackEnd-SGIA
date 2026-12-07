@@ -6,11 +6,12 @@ use App\Models\EquipmentUnit;
 use App\Models\Loan;
 use App\Models\LoanItem;
 use App\Models\Product;
+use App\Services\LoanStateMachine;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Revisión de una solicitud remota antes de aprobarla (`docs/revision-solicitud-prestamo.md`).
+ * Revisión de una solicitud remota antes de aprobarla o de entregarla (`docs/revision-solicitud-prestamo.md`).
  * Espera el préstamo preparado por `LoanService::review()`.
  *
  * @mixin Loan
@@ -54,11 +55,17 @@ class LoanReviewResource extends JsonResource
             'quantity' => $quantity,
             'has_units' => $hasUnits,
             'available_quantity' => $availableQuantity,
-            'shortage' => max(0, $quantity - $availableQuantity),
+            // Insumos de una aprobada (`en_proceso`): el stock ya se descontó al aprobar. Las unidades
+            // se cuentan siempre: al entregar faltan si no hay suficientes en el pañol.
+            'shortage' => ! $hasUnits && $this->status === LoanStateMachine::STATUS_IN_PROGRESS ? 0 : max(0, $quantity - $availableQuantity),
             'location' => $hasUnits ? null : $place['location'],
             'cajon' => $hasUnits ? null : $place['cajon'],
             // `$available` viene por id: las mismas que tomaría la asignación automática.
             'suggested_units' => $available->take($quantity)->map(fn (EquipmentUnit $unit) => $this->unit($unit))->values(),
+            // Solo al entregar: asignadas que aún no están en el pañol; la propuesta ya las cambió.
+            'missing_units' => $item->relationLoaded('missingUnits')
+                ? $item->getRelation('missingUnits')->map(fn (EquipmentUnit $unit) => $this->unit($unit))->values()
+                : [],
             'available_units' => $available
                 ->sortBy([
                     fn (EquipmentUnit $a, EquipmentUnit $b) => strnatcasecmp((string) ($a->cajon->location->nombre ?? ''), (string) ($b->cajon->location->nombre ?? '')),

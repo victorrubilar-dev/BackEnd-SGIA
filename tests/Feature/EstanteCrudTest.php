@@ -236,10 +236,10 @@ class EstanteCrudTest extends TestCase
             ->assertJsonPath('data.cajones.0.productos.1.is_critical', true)
             ->assertJsonCount(2, 'data.cajones.0.unidades')
             ->assertJsonPath('data.cajones.0.unidades.0.product_name', 'Maqueta puente')
-            ->assertJsonPath('data.cajones.0.unidades.0.by_status', ['disponible' => 0, 'prestado' => 0, 'en_reparacion' => 1])
+            ->assertJsonPath('data.cajones.0.unidades.0.by_status', ['disponible' => 0, 'prestado' => 0, 'en_reparacion' => 1, 'en_maqueta' => 0])
             ->assertJsonPath('data.cajones.0.unidades.1.product_name', 'Multímetro')
             ->assertJsonPath('data.cajones.0.unidades.1.total', 3)
-            ->assertJsonPath('data.cajones.0.unidades.1.by_status', ['disponible' => 2, 'prestado' => 1, 'en_reparacion' => 0])
+            ->assertJsonPath('data.cajones.0.unidades.1.by_status', ['disponible' => 2, 'prestado' => 1, 'en_reparacion' => 0, 'en_maqueta' => 0])
             ->assertJsonPath('data.cajones.1.productos', [])
             ->assertJsonPath('data.cajones.1.unidades', []);
     }

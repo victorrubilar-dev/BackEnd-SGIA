@@ -127,39 +127,23 @@ class AnnualBudgetService
 
     /**
      * Consume `$amount` de lo libre (factura confirmada; la reserva propia ya se liberó).
-     * Si lo supera lanza `BudgetExceededException`: 422 sin autorización, 403 si quien la pide no es DIR-01.
-     * Con `$allowOver` y `$canAuthorize` consume igual y deja el exceso en auditoría y en el movimiento.
+     * Si lo supera lanza `BudgetExceededException` (422): nunca se gasta por sobre lo libre.
      *
      * @throws BudgetExceededException
      */
-    public function consume(AnnualBudget $budget, string|float|int $amount, InvoiceIntake $intake, int $userId, ?Purchase $purchase = null, bool $allowOver = false, bool $canAuthorize = false): AnnualBudget
+    public function consume(AnnualBudget $budget, string|float|int $amount, InvoiceIntake $intake, int $userId, ?Purchase $purchase = null): AnnualBudget
     {
-        return DB::transaction(function () use ($budget, $amount, $intake, $userId, $purchase, $allowOver, $canAuthorize) {
+        return DB::transaction(function () use ($budget, $amount, $intake, $userId, $purchase) {
             $locked = $this->lock($budget);
             $cents = $this->cents($amount);
             $free = $this->freeCents($locked);
-            $over = max(0, $cents - $free);
-            $notes = null;
 
-            if ($over > 0) {
-                if (! $allowOver || ! $canAuthorize) {
-                    throw new BudgetExceededException($over, $free, $cents, $allowOver ? 403 : 422);
-                }
-
-                $notes = 'Exceso autorizado por usuario #'.$userId.': $'.$this->format($over).' sobre lo libre ($'.$this->format($free).').';
+            if ($cents > $free) {
+                throw new BudgetExceededException($cents - $free, $free, $cents);
             }
 
             $this->apply($locked, availableDelta: -$cents, reservedDelta: 0, userId: $userId);
-            $this->record($locked, BudgetMovement::TYPE_CONSUME, $cents, $userId, purchase: $purchase, intake: $intake, notes: $notes);
-
-            if ($over > 0) {
-                AuditLogger::record('over_budget_authorized', $intake, null, [
-                    'annual_budget_id' => $locked->id,
-                    'authorized_by' => $userId,
-                    'over_by' => number_format($over / 100, 2, '.', ''),
-                    'total' => number_format($cents / 100, 2, '.', ''),
-                ]);
-            }
+            $this->record($locked, BudgetMovement::TYPE_CONSUME, $cents, $userId, purchase: $purchase, intake: $intake);
 
             return $locked;
         });

@@ -2,25 +2,28 @@
 
 namespace Tests\Feature;
 
+use App\Enums\SupplierArea;
 use App\Models\Cajon;
 use App\Models\Estante;
 use App\Models\Location;
+use App\Models\Supplier;
 use App\Models\Zona;
+use App\Rules\ChileanRut;
 use App\Services\RoomMapService;
-use Database\Seeders\MapaSalasDemoSeeder;
+use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 /**
- * REQ-22 fase 6: datos de prueba del mapa de salas (`docs/mapa-salas.md` § Datos de prueba).
+ * REQ-22 fase 6: plano de cada sala que arma DemoSeeder (`docs/mapa-salas.md` § Datos de prueba).
  */
-class MapaSalasDemoSeederTest extends TestCase
+class DemoSeederMapTest extends TestCase
 {
     use DatabaseTransactions;
 
-    private function seeder(): MapaSalasDemoSeeder
+    private function seeder(): DemoSeeder
     {
-        return app(MapaSalasDemoSeeder::class);
+        return app(DemoSeeder::class);
     }
 
     private function assertValidLayout(Location $location): void
@@ -111,6 +114,18 @@ class MapaSalasDemoSeederTest extends TestCase
             $this->seeder()->seedLocation($location);
             $this->assertSame(7, Estante::where('location_id', $location->id)->count(), $tipo);
             $this->assertValidLayout($location);
+        }
+    }
+
+    public function test_demo_suppliers_cover_every_area_and_are_idempotent(): void
+    {
+        DemoSeeder::suppliers();
+        DemoSeeder::suppliers();
+
+        $ruts = collect(DemoSeeder::SUPPLIERS)->map(fn ($d) => ChileanRut::normalize($d[1]))->values();
+        $this->assertCount(count(DemoSeeder::SUPPLIERS), Supplier::whereIn('rut', $ruts)->get());
+        foreach (SupplierArea::values() as $area) {
+            $this->assertGreaterThanOrEqual(3, DemoSeeder::activeCountByArea()[$area], $area);
         }
     }
 }
