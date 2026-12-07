@@ -188,13 +188,26 @@ duckdns_update() {
   echo "$SGIA_DOMAIN -> $ip"
 }
 
+# Reemplazo gradual, de a una instancia: el Learner Lab niega autoscaling:StartInstanceRefresh. Termina una instancia
+# dentro de su grupo (que lanza otra con la versión vigente de config/release) y espera a que el balanceador vea sanas
+# tantas como pide el grupo antes de seguir: siempre queda al menos una sirviendo.
 refresh_instances() {
-  local asg
+  local asg tg want id healthy i
   for asg in "$(out WebAsg)" "$(out ApiAsg)"; do
-    aws autoscaling start-instance-refresh --auto-scaling-group-name "$asg" \
-      --preferences '{"MinHealthyPercentage":50,"InstanceWarmup":600}' >/dev/null \
-      && echo "Reemplazo gradual iniciado en $asg" \
-      || echo "AVISO: no se pudo iniciar el reemplazo en $asg (¿hay uno en curso?)"
+    tg=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" --query 'AutoScalingGroups[0].TargetGroupARNs[0]' --output text)
+    want=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" --query 'AutoScalingGroups[0].DesiredCapacity' --output text)
+    for id in $(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" --query 'AutoScalingGroups[0].Instances[].InstanceId' --output text); do
+      echo "Reemplazando $id ($asg)…"
+      aws autoscaling terminate-instance-in-auto-scaling-group --instance-id "$id" --no-should-decrement-desired-capacity >/dev/null
+      for i in $(seq 90); do   # hasta 30 min: la API instala paquetes y migra al arrancar
+        sleep 20
+        healthy=$(aws elbv2 describe-target-health --target-group-arn "$tg" \
+          --query "length(TargetHealthDescriptions[?TargetHealth.State=='healthy' && Target.Id!='$id'])" --output text)
+        [ "$healthy" -ge "$want" ] && break
+        [ "$i" = 90 ] && die "la instancia nueva de $asg no quedó sana en 30 min (revisa /var/log/sgia-bootstrap.log)"
+      done
+      echo "  $healthy de $want sanas en $asg"
+    done
   done
 }
 
@@ -203,16 +216,6 @@ predeploy_backup() {
   [ "${SGIA_SKIP_BACKUP:-0}" = 1 ] && { echo "AVISO: sin respaldo previo (SGIA_SKIP_BACKUP=1)"; return; }
   remote db-primary sudo /opt/sgia/sgia-backup.sh \
     || die "no se pudo respaldar la BD antes de desplegar (SGIA_SKIP_BACKUP=1 para seguir sin respaldo)"
-}
-
-# Cancela un reemplazo en curso (p. ej. el de la versión que se revierte) y espera a que termine de cancelarse.
-cancel_refresh() {
-  local asg
-  for asg in "$(out WebAsg)" "$(out ApiAsg)"; do
-    aws autoscaling cancel-instance-refresh --auto-scaling-group-name "$asg" >/dev/null 2>&1 || true
-    while aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$asg" --max-records 1 \
-        --query 'InstanceRefreshes[0].Status' --output text | grep -qE 'Pending|InProgress|Cancelling'; do sleep 10; done
-  done
 }
 
 instance_of() {
@@ -393,9 +396,8 @@ case $cmd in
     aws s3 ls "s3://$BUCKET/releases/$target/backend.tar.gz" >/dev/null || die "no existe la versión $target"
     confirm "Vuelve de $cur a $target. Las migraciones NO se revierten: si dañaron datos, restaura el respaldo previo al deploy (README)."
     printf '%s' "$target" | s3put config/release
-    cancel_refresh
     refresh_instances
-    echo "Rollback a $target en curso; código fuente en el tag deploy-$target. Avance: ./sgia-aws.sh status"
+    echo "Rollback a $target listo; código fuente en el tag deploy-$target."
     ;;
   perf-test) init; load_secrets; perf_test "${1:-smoke}" ;;
   ssh) init; remote "${1:?destino}" "${@:2}" ;;

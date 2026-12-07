@@ -57,6 +57,23 @@ Tarda unos 15 minutos: el stack, la instalación de paquetes, la réplica y el c
 
 Al correr el script aceptas los términos de Let's Encrypt (`certbot --agree-tos`) para tu dominio.
 
+## Datos de demostración (defensa)
+
+En producción solo se siembran los catálogos base y `admin@sgia.cl`; `DemoSeeder` se niega a correr con `APP_ENV=production`. Para el sitio de la defensa se siembra a mano, una vez, desde una instancia de la API (`./sgia-aws.sh status` da los id):
+
+```sh
+./sgia-aws.sh ssh i-<api> "cd /var/www/sgia && sudo -u www-data php artisan config:clear && \
+  E='env APP_ENV=demo QUEUE_CONNECTION=sync MAIL_MAILER=log BROADCAST_CONNECTION=log' && \
+  sudo -u www-data \$E php artisan db:seed --force && \
+  sudo -u www-data \$E php artisan db:seed --class=DemoSeeder --force; \
+  sudo -u www-data php artisan config:cache"
+```
+
+- `APP_ENV=demo` solo en ese proceso: `DatabaseSeeder` crea `director@`, `panol@` y `docente@sgia.cl` y `DemoSeeder` la Sede Temuco completa (unos 70 s).
+- El correo y la cola van al log en ese proceso: la siembra pasa por los servicios reales (alertas de stock, préstamos, compras), que si no mandarían correos de verdad por Brevo a las direcciones de demostración.
+- Todas las cuentas quedan con `SEED_ADMIN_PASSWORD` (en `~/.config/sgia-aws/secrets.env`): nadie sin esa clave entra. En la web, «Cambiar rol» la pide una vez al administrador (`FrondEnd-SGIA/docs/accesos-demo.md`).
+- Con productos ya cargados, `DemoSeeder` solo vuelve a dejar los 4 insumos de la defensa bajo el stock mínimo (repetible antes de presentar).
+
 ## Correo (Brevo)
 
 Crea `~/.config/sgia-aws/api.extra.env` (`chmod 600`, nunca en el repo) y ejecuta `./sgia-aws.sh deploy`. Sin ese archivo queda `MAIL_MAILER=log` y no hay avisos por correo.
@@ -77,8 +94,8 @@ Con el 587 y `MAIL_SCHEME` vacío, Laravel negocia STARTTLS solo. El remitente d
 
 | Comando | Qué hace |
 |---|---|
-| `deploy` | Respalda la BD (snapshot previo a la migración; `SGIA_SKIP_BACKUP=1` lo salta), compila HEAD de ambos repos (lo que no está commiteado no viaja), lo sube, etiqueta ambos repos con `deploy-<versión>` (tag local, súbelo con `git push --tags` si quieres) y reemplaza las instancias de a una (50 % siempre en servicio). Las migraciones corren en el arranque de la API, de a una instancia |
-| `rollback [versión]` | Vuelve a la versión anterior (o a la indicada, ver `aws s3 ls s3://<bucket>/releases/`) sin recompilar: cancela el reemplazo en curso y reemplaza otra vez. **No revierte migraciones**: si dañaron datos, restaura el respaldo que hizo `deploy` antes de publicar (sección Respaldos) |
+| `deploy` | Respalda la BD (snapshot previo a la migración; `SGIA_SKIP_BACKUP=1` lo salta), compila HEAD de ambos repos (lo que no está commiteado no viaja), lo sube, etiqueta ambos repos con `deploy-<versión>` (tag local, súbelo con `git push --tags` si quieres) y reemplaza las instancias de a una: termina una dentro de su grupo y espera a que el balanceador vea sana a la nueva antes de seguir (el Learner Lab niega `StartInstanceRefresh`; unos 30 min en total). Las migraciones corren en el arranque de la API, de a una instancia |
+| `rollback [versión]` | Vuelve a la versión anterior (o a la indicada, ver `aws s3 ls s3://<bucket>/releases/`) sin recompilar y reemplaza las instancias de a una. **No revierte migraciones**: si dañaron datos, restaura el respaldo que hizo `deploy` antes de publicar (sección Respaldos) |
 | `perf-test smoke\|carga\|estres\|ocr` | Prueba de rendimiento y calidad desde una EC2 temporal (sección Pruebas) |
 | `status` | Salud de instancias, primario vigente, últimos respaldos, fallas y última prueba de restauración |
 | `ssh db-primary [comando]` / `ssh i-… [comando]` | Correr un comando como root por SSM (con su salida) o, sin comando, abrir una sesión |
