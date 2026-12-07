@@ -225,6 +225,13 @@ Resources:
         - {IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref ApiSg}
         - {IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref DbSg}
 
+  # Generador de carga temporal de `sgia-aws.sh perf-test` (subred publica, sin trafico de entrada).
+  PerfSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SGIA generador de carga temporal (solo salida)
+      VpcId: !Ref Vpc
+
   InstanceConnect:
     Type: AWS::EC2::InstanceConnectEndpoint
     Properties: {SubnetId: !Ref AppA, SecurityGroupIds: [!Ref EicSg]}
@@ -475,3 +482,7 @@ Outputs:
   DbStandbyIp: {Value: !GetAtt DbStandby.PrivateIp}
   InternalZoneId: {Value: !Ref InternalZone}
   EfsId: {Value: !Ref Efs}
+  PublicSubnetA: {Value: !Ref PublicA}
+  PerfSg: {Value: !Ref PerfSg}
+  AlbFullName: {Value: !GetAtt Alb.LoadBalancerFullName}
+  ApiTgFullName: {Value: !GetAtt ApiTg.TargetGroupFullName}

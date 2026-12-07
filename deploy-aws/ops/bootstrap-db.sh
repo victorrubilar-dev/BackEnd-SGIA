@@ -18,7 +18,9 @@ aws s3 cp "s3://$BUCKET/config/ops.env" /etc/sgia/ops.env
 aws s3 cp "s3://$BUCKET/config/backup.key" /etc/sgia/backup.key
 echo "BUCKET=$BUCKET" >> /etc/sgia/ops.env
 chmod 600 /etc/sgia/ops.env /etc/sgia/backup.key
-for f in sgia-backup.sh sgia-restore-test.sh sgia-cert.sh sgia-alert.sh; do aws s3 cp "s3://$BUCKET/ops/$f" "/opt/sgia/$f"; done
+for f in sgia-backup.sh sgia-restore-test.sh sgia-cert.sh sgia-alert.sh sgia-mail.sh; do aws s3 cp "s3://$BUCKET/ops/$f" "/opt/sgia/$f"; done
+# Correo de avisos (Brevo): solo si sgia-aws.sh lo configuró.
+(umask 077; aws s3 cp "s3://$BUCKET/config/mail.env" /etc/sgia/mail.env 2>/dev/null) || true
 chmod 700 /opt/sgia/*.sh
 . /etc/sgia/ops.env
 
@@ -70,6 +72,8 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 30 2 * * 0 root [ "$(runuser -u postgres -- psql -tAc 'select pg_is_in_recovery()')" = f ] && runuser -u postgres -- vacuumdb --analyze sgia >> /var/log/sgia-vacuum.log 2>&1
 # Certificado HTTPS: emite o renueva y lo publica en S3 para las instancias web.
 17 4,16 * * * root /opt/sgia/sgia-cert.sh >> /var/log/sgia-cert.log 2>&1
+# Los nodos de BD no se recrean en cada deploy: actualiza a diario los scripts de operación y el correo de avisos.
+40 23 * * * root . /etc/sgia/ops.env && aws s3 cp "s3://$BUCKET/ops/" /opt/sgia/ --recursive --exclude '*' --include 'sgia-*.sh' --only-show-errors && chmod 700 /opt/sgia/*.sh; (umask 077; aws s3 cp "s3://$BUCKET/config/mail.env" /etc/sgia/mail.env --only-show-errors) >/dev/null 2>&1
 EOF
 # Alerta de disco > 80 % y RAM > 85 % cada 5 min (en los dos nodos).
 printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n*/5 * * * * root /opt/sgia/sgia-alert.sh %s %s >> /var/log/sgia-alert.log 2>&1\n' "$BUCKET" '' > /etc/cron.d/sgia-alert

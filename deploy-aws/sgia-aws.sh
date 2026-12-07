@@ -2,12 +2,14 @@
 # Despliegue de SGIA en AWS Academy Learner Lab (us-east-1). Manual: deploy-aws/README.md.
 #
 #   ./sgia-aws.sh up              crea o actualiza todo (bucket, red, balanceadores, instancias, DNS, HTTPS)
-#   ./sgia-aws.sh deploy          compila y publica una versión nueva (reemplazo gradual, sin corte)
+#   ./sgia-aws.sh deploy          respalda la BD, compila y publica una versión nueva (reemplazo gradual, sin corte)
+#   ./sgia-aws.sh rollback [rel]  vuelve a la versión anterior (o a la indicada) sin recompilar
 #   ./sgia-aws.sh status          estado de instancias, último respaldo y última prueba de restauración
 #   ./sgia-aws.sh ssh <destino>   SSH por EC2 Instance Connect: db-primary, db-standby o un id i-...
 #   ./sgia-aws.sh backup-now      respaldo inmediato
 #   ./sgia-aws.sh restore-test    prueba de restauración inmediata
 #   ./sgia-aws.sh db-failover     promueve la réplica a primaria y apaga la primaria actual
+#   ./sgia-aws.sh perf-test <esc> prueba de rendimiento y calidad desde una EC2 temporal: smoke, carga, estres u ocr
 #   ./sgia-aws.sh down            borra el stack (el bucket con respaldos se conserva)
 set -euo pipefail
 
@@ -75,10 +77,21 @@ ensure_bucket() {
   aws s3api put-bucket-encryption --bucket "$BUCKET" --server-side-encryption-configuration \
     '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
   aws s3api put-bucket-lifecycle-configuration --bucket "$BUCKET" --lifecycle-configuration "file://$HERE/lifecycle.json"
+  # Respaldos y secretos solo viajan por TLS.
+  aws s3api put-bucket-policy --bucket "$BUCKET" --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"SoloTLS\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::$BUCKET\",\"arn:aws:s3:::$BUCKET/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"
+}
+
+# Datos SMTP de api.extra.env (Brevo) + destinatario de los avisos de operación. Vacío si no hay correo configurado.
+mail_env() {
+  local extra=$CONFIG_DIR/api.extra.env
+  grep -q '^MAIL_HOST=' "$extra" 2>/dev/null || return 0
+  grep -E '^MAIL_(HOST|PORT|USERNAME|PASSWORD|FROM_ADDRESS)=' "$extra"
+  echo "ALERT_EMAIL=${ALERT_EMAIL:-$LE_EMAIL}"
 }
 
 # .env de Laravel y configuración de los nodos de BD, en S3 privado (las instancias los leen al arrancar).
-# Correo: agrega MAIL_MAILER, MAIL_HOST, etc. en ~/.config/sgia-aws/api.extra.env (sin eso, MAIL_MAILER=log).
+# Correo: agrega MAIL_MAILER, MAIL_HOST, etc. en ~/.config/sgia-aws/api.extra.env (sin eso, MAIL_MAILER=log). Los
+# mismos datos van a config/mail.env para los avisos de operación de las instancias (ops/sgia-mail.sh).
 write_config() {
   local extra=$CONFIG_DIR/api.extra.env
   {
@@ -120,6 +133,11 @@ EOF
   printf 'DOMAIN=%s\nDUCKDNS_TOKEN=%s\nLE_EMAIL=%s\nDB_PASSWORD=%s\nREPL_PASSWORD=%s\n' \
     "$SGIA_DOMAIN" "$DUCKDNS_TOKEN" "$LE_EMAIL" "$DB_PASSWORD" "$REPL_PASSWORD" | s3put config/ops.env
   printf '%s' "$BACKUP_KEY" | s3put config/backup.key
+  if [ -n "$(mail_env)" ]; then
+    mail_env | s3put config/mail.env
+  else
+    aws s3 rm "s3://$BUCKET/config/mail.env" --only-show-errors
+  fi
 }
 
 # Compila desde HEAD de cada repo (git archive): no viajan .env, .env.local ni cambios sin commit.
@@ -149,7 +167,9 @@ build_release() {
   aws s3 cp "$tmp/web.tar.gz" "s3://$BUCKET/releases/$rel/web.tar.gz" --only-show-errors
   aws s3 cp "$HERE/ops/" "s3://$BUCKET/ops/" --recursive --only-show-errors
   printf '%s' "$rel" | s3put config/release
-  echo "Versión publicada: $rel"
+  # Tag local en ambos repos: la versión estable a la que vuelve un rollback (git checkout deploy-<rel>).
+  for d in "$BACKEND_DIR" "$FRONTEND_DIR"; do git -C "$d" tag "deploy-$rel" || echo "AVISO: sin tag en $d"; done
+  echo "Versión publicada: $rel (tag deploy-$rel)"
 }
 
 # db.sgia.internal -> primario vigente (config/db-role en S3 sobrevive a los redespliegues).
@@ -179,6 +199,23 @@ refresh_instances() {
   done
 }
 
+# Respaldo antes de publicar: las migraciones corren al arrancar las instancias nuevas (Reactivo 3).
+predeploy_backup() {
+  [ "${SGIA_SKIP_BACKUP:-0}" = 1 ] && { echo "AVISO: sin respaldo previo (SGIA_SKIP_BACKUP=1)"; return; }
+  remote db-primary sudo /opt/sgia/sgia-backup.sh \
+    || die "no se pudo respaldar la BD antes de desplegar (SGIA_SKIP_BACKUP=1 para seguir sin respaldo)"
+}
+
+# Cancela un reemplazo en curso (p. ej. el de la versión que se revierte) y espera a que termine de cancelarse.
+cancel_refresh() {
+  local asg
+  for asg in "$(out WebAsg)" "$(out ApiAsg)"; do
+    aws autoscaling cancel-instance-refresh --auto-scaling-group-name "$asg" >/dev/null 2>&1 || true
+    while aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$asg" --max-records 1 \
+        --query 'InstanceRefreshes[0].Status' --output text | grep -qE 'Pending|InProgress|Cancelling'; do sleep 10; done
+  done
+}
+
 instance_of() {
   case $1 in
     db-primary) if [ "$(db_role)" = standby ]; then out DbStandbyId; else out DbPrimaryId; fi ;;
@@ -196,6 +233,108 @@ remote() {
     -o ProxyCommand="aws ec2-instance-connect open-tunnel --instance-id %h" "ubuntu@$id" "$@"
 }
 
+# Prueba de rendimiento y calidad (PLAN-AWS.md §4): una EC2 temporal en la subred pública corre k6 contra el dominio
+# (el mismo camino que un usuario), sube el resultado a S3 y se termina sola. Luego suma CloudWatch y el autoescalado.
+# Usuario: PERF_EMAIL / PERF_PASSWORD (por defecto admin@sgia.cl; préstamos y ocr piden DIR-01 o PAN-01 / DIR-01).
+perf_test() {
+  local scenario=$1 ts prefix id tmp alb api5xx verdict start end k6_exit tls
+  [[ $scenario =~ ^(smoke|carga|estres|ocr)$ ]] || die "escenario desconocido: $scenario (smoke, carga, estres u ocr)"
+  ts=$(date +%Y%m%d-%H%M%S)-$scenario
+  prefix=perf-tests/$ts
+  tmp=$(mktemp -d)
+  trap 'rm -rf "${tmp:-}"; trap - RETURN' RETURN
+
+  aws s3 cp "$HERE/ops/perf/" "s3://$BUCKET/ops/perf/" --recursive --only-show-errors
+  if [ "$scenario" = ocr ]; then
+    for f in prueba1 prueba2 prueba3; do
+      aws s3 cp "$BACKEND_DIR/pruebas-facturas/$f.jpeg" "s3://$BUCKET/ops/perf/$f.jpeg" --only-show-errors
+    done
+  fi
+  printf 'BASE_URL=https://%s\nPERF_EMAIL=%s\nPERF_PASSWORD=%s\n' \
+    "$SGIA_DOMAIN" "${PERF_EMAIL:-admin@sgia.cl}" "${PERF_PASSWORD:-$SEED_ADMIN_PASSWORD}" | s3put config/perf.env
+
+  cat > "$tmp/user-data" <<EOF
+#!/bin/bash
+shutdown -h +90   # tope: se termina aunque la prueba se cuelgue
+export PATH=\$PATH:/snap/bin AWS_DEFAULT_REGION=$AWS_DEFAULT_REGION
+until snap install aws-cli --classic; do sleep 10; done
+until aws s3 cp s3://$BUCKET/ops/perf/runner.sh /root/runner.sh; do sleep 15; done
+bash /root/runner.sh $BUCKET $scenario $prefix > /var/log/sgia-perf.log 2>&1
+aws s3 cp /var/log/sgia-perf.log s3://$BUCKET/$prefix/runner.log
+shutdown -h now
+EOF
+  id=$(aws ec2 run-instances \
+    --image-id resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id \
+    --instance-type "${PERF_INSTANCE_TYPE:-t3.small}" --iam-instance-profile "Name=${SGIA_INSTANCE_PROFILE:-LabInstanceProfile}" \
+    --network-interfaces "DeviceIndex=0,SubnetId=$(out PublicSubnetA),Groups=$(out PerfSg),AssociatePublicIpAddress=true" \
+    --instance-initiated-shutdown-behavior terminate --metadata-options HttpTokens=required \
+    --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=sgia-perf}]' \
+    --user-data "file://$tmp/user-data" --query 'Instances[0].InstanceId' --output text)
+  echo "Generador $id corriendo «$scenario» (s3://$BUCKET/$prefix/). Se termina solo; esperando…"
+  until [ "$(aws ec2 describe-instances --instance-ids "$id" --query 'Reservations[0].Instances[0].State.Name' --output text)" = terminated ]; do
+    sleep 30; printf .
+  done
+  echo
+  aws s3 cp "s3://$BUCKET/$prefix/result.env" "$tmp/result.env" --only-show-errors \
+    || die "el generador no dejó resultado: revisa s3://$BUCKET/$prefix/runner.log"
+  start=$(sed -n 's/^start=//p' "$tmp/result.env") end=$(sed -n 's/^end=//p' "$tmp/result.env")
+  k6_exit=$(sed -n 's/^k6_exit=//p' "$tmp/result.env") tls=$(sed -n 's/^tls=//p' "$tmp/result.env")
+  echo "Esperando 3 min a que CloudWatch publique las métricas de la ventana…"
+  sleep 180
+
+  # cw ESPACIO MÉTRICA ESTADÍSTICA PERÍODO DIMENSIÓN...: máximo (o suma, o mínimo) de la ventana de la prueba.
+  cw() {
+    local ns=$1 metric=$2 stat=$3 period=$4 q
+    shift 4
+    case $stat in
+      p95) q='max(Datapoints[].ExtendedStatistics.p95)'; set -- --extended-statistics p95 --dimensions "$@" ;;
+      Sum) q='sum(Datapoints[].Sum)'; set -- --statistics Sum --dimensions "$@" ;;
+      Minimum) q='min(Datapoints[].Minimum)'; set -- --statistics Minimum --dimensions "$@" ;;
+      *) q="max(Datapoints[].$stat)"; set -- --statistics "$stat" --dimensions "$@" ;;
+    esac
+    aws cloudwatch get-metric-statistics --namespace "$ns" --metric-name "$metric" --start-time "$start" \
+      --end-time "$(date -u +%FT%TZ)" --period "$period" "$@" --query "$q" --output text
+  }
+  alb="Name=LoadBalancer,Value=$(out AlbFullName)"
+  api5xx=$(cw AWS/ApplicationELB HTTPCode_Target_5XX_Count Sum 60 "$alb")
+  verdict=OK
+  [ "$k6_exit" = 0 ] && [ "$tls" = OK ] || verdict=FALLA
+  # En estrés los 5XX son parte de buscar el punto de quiebre: se informan, no reprueban.
+  [ "$scenario" = estres ] || [ "${api5xx%.*}" = 0 ] || verdict=FALLA
+  {
+    echo "Prueba de rendimiento y calidad SGIA: $scenario"
+    echo "Ventana (UTC): $start a $end · generador $id"
+    echo "k6 (umbrales y checks): $([ "$k6_exit" = 0 ] && echo OK || echo "FALLA, código $k6_exit")"
+    echo "TLS 1.2 aceptado y 1.1 rechazado: $tls"
+    echo
+    echo "CloudWatch, ALB interno de la API:"
+    echo "  Peticiones: $(cw AWS/ApplicationELB RequestCount Sum 60 "$alb")"
+    echo "  Tiempo de respuesta p95 máximo por minuto (s): $(cw AWS/ApplicationELB TargetResponseTime p95 60 "$alb")"
+    echo "  Errores 5XX de la API: $api5xx"
+    echo "  Instancias de API sanas (mínimo): $(cw AWS/ApplicationELB HealthyHostCount Minimum 60 "$alb" "Name=TargetGroup,Value=$(out ApiTgFullName)")"
+    echo "CPU máxima, promedio de 5 min (%):"
+    echo "  API: $(cw AWS/EC2 CPUUtilization Average 300 "Name=AutoScalingGroupName,Value=$(out ApiAsg)")"
+    echo "  Web: $(cw AWS/EC2 CPUUtilization Average 300 "Name=AutoScalingGroupName,Value=$(out WebAsg)")"
+    echo "  BD primaria: $(cw AWS/EC2 CPUUtilization Average 300 "Name=InstanceId,Value=$(instance_of db-primary)")"
+    echo "Autoescalado de la API durante la prueba:"
+    aws autoscaling describe-scaling-activities --auto-scaling-group-name "$(out ApiAsg)" --max-items 20 \
+      --query 'Activities[].[StartTime,StatusCode,Description]' --output text | awk -v s="$start" '$1 >= s' || true
+    echo
+    echo "Resumen de k6:"
+    aws s3 cp "s3://$BUCKET/$prefix/k6.txt" - 2>/dev/null || echo "(sin k6.txt)"
+    echo
+    echo "Resultado: $verdict"
+  } > "$tmp/informe.txt"
+  aws s3 cp "$tmp/informe.txt" "s3://$BUCKET/$prefix/informe.txt" --only-show-errors
+  cat "$tmp/informe.txt"
+  if [ -n "$(mail_env)" ]; then
+    (umask 077; mail_env > "$tmp/mail.env")
+    SGIA_MAIL_ENV=$tmp/mail.env "$HERE/ops/sgia-mail.sh" "Prueba $scenario: $verdict" < "$tmp/informe.txt" \
+      || echo "AVISO: no se pudo enviar el informe por correo"
+  fi
+  [ "$verdict" = OK ]
+}
+
 confirm() { local a; read -r -p "$1 Escribe '$STACK' para confirmar: " a; [ "$a" = "$STACK" ] || die "cancelado"; }
 
 cmd=${1:-}
@@ -205,8 +344,9 @@ case $cmd in
     init; need curl; load_secrets
     ensure_bucket
     write_config
-    build_release
     existed=0; stack_exists && existed=1
+    [ "$existed" = 1 ] && predeploy_backup
+    build_release
     aws cloudformation deploy --stack-name "$STACK" --template-file "$HERE/sgia-stack.yaml" \
       --parameter-overrides "Bucket=$BUCKET" ${SGIA_KEY_NAME:+"KeyName=$SGIA_KEY_NAME"} --no-fail-on-empty-changeset
     sync_db_record
@@ -216,6 +356,7 @@ case $cmd in
     ;;
   deploy)
     init; load_secrets
+    predeploy_backup
     write_config
     build_release
     refresh_instances
@@ -230,6 +371,19 @@ case $cmd in
     echo "Última prueba de restauración:"; aws s3 ls "s3://$BUCKET/restore-tests/" | tail -1 || true
     echo "Alertas de disco, RAM o salud (últimas):"; aws s3 ls "s3://$BUCKET/alerts/" --recursive | tail -5 || true
     ;;
+  rollback)
+    init
+    cur=$(aws s3 cp "s3://$BUCKET/config/release" -)
+    target=${1:-$(aws s3 ls "s3://$BUCKET/releases/" | awk '{print $2}' | tr -d / | sort | awk -v c="$cur" '$0 == c {print p; exit} {p = $0}')}
+    [ -n "$target" ] && [ "$target" != "$cur" ] || die "no hay versión anterior a $cur (indica una: aws s3 ls s3://$BUCKET/releases/)"
+    aws s3 ls "s3://$BUCKET/releases/$target/backend.tar.gz" >/dev/null || die "no existe la versión $target"
+    confirm "Vuelve de $cur a $target. Las migraciones NO se revierten: si dañaron datos, restaura el respaldo previo al deploy (README)."
+    printf '%s' "$target" | s3put config/release
+    cancel_refresh
+    refresh_instances
+    echo "Rollback a $target en curso; código fuente en el tag deploy-$target. Avance: ./sgia-aws.sh status"
+    ;;
+  perf-test) init; load_secrets; perf_test "${1:-smoke}" ;;
   ssh) init; remote "${1:?destino}" "${@:2}" ;;
   backup-now) init; remote db-primary sudo /opt/sgia/sgia-backup.sh ;;
   restore-test) init; remote db-primary sudo /opt/sgia/sgia-restore-test.sh --force ;;
@@ -253,5 +407,5 @@ case $cmd in
     aws s3 rm "s3://$BUCKET/config/db-role" --only-show-errors || true
     echo "Stack borrado."
     ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

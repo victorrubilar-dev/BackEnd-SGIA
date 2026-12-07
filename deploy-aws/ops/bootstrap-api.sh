@@ -92,8 +92,10 @@ EOF
 echo '* * * * * www-data cd /var/www/sgia && php artisan schedule:run >> /dev/null 2>&1' > /etc/cron.d/sgia-schedule
 
 # Alerta de disco > 80 %, RAM > 85 % o /api/health caído (BD o almacenamiento), cada 5 min.
-aws s3 cp "s3://$BUCKET/ops/sgia-alert.sh" /opt/sgia/sgia-alert.sh
-chmod 700 /opt/sgia/sgia-alert.sh
+for f in sgia-alert.sh sgia-mail.sh; do aws s3 cp "s3://$BUCKET/ops/$f" "/opt/sgia/$f"; done
+chmod 700 /opt/sgia/*.sh
+mkdir -p /etc/sgia && chmod 700 /etc/sgia
+(umask 077; aws s3 cp "s3://$BUCKET/config/mail.env" /etc/sgia/mail.env 2>/dev/null) || true
 printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n*/5 * * * * root /opt/sgia/sgia-alert.sh %s %s >> /var/log/sgia-alert.log 2>&1\n' "$BUCKET" http://127.0.0.1/api/health > /etc/cron.d/sgia-alert
 
 systemctl daemon-reload
