@@ -70,7 +70,7 @@ class DemoSeeder extends Seeder
     public const SUPPLIERS = [
         'electroplus' => ['Soc. Electroplus Ltda.', '77.929.326-2', 'General Mackenna #494, Temuco', 'electro2024temuco@gmail.com', '+56 9 6109 6655', 'Artículos eléctricos', 'Electroplus', ['telecomunicaciones']],
         'arbol' => ['Árbolvisual SpA', '77.883.292-5', 'Nueva York 53 of 61, Santiago', 'mgonzalez@arbolvisual.cl', '+56 2 2638 4410', 'Material publicitario y arte oficina', 'M. González', ['diseno']],
-        'systelec' => ['Systelec Electrónica Limitada', '78.481.580-3', 'Conchalí, Santiago', 'systelec@systelec.cl', '+56 2 2736 2200', 'Equipamiento e insumos electrónicos', 'Ventas Systelec', ['telecomunicaciones', 'informatica']],
+        'systelec' => ['Systelec Electrónica Limitada', '78.481.580-3', 'Conchalí, Santiago', 'systelec070@gmail.com', '+56 2 2736 2200', 'Equipamiento e insumos electrónicos', 'Ventas Systelec', ['telecomunicaciones', 'informatica']],
         'zenner' => ['Sociedad de Inversiones en Tecnología ZE', '76.088.347-6', 'Porvenir 474, Santiago', 'carlos.iglesias@zenner.cl', '+56 2 2840 1500', 'Automatización', 'Carlos Iglesias', ['informatica']],
         'microtec' => ['Microtec SpA', '96.532.730-4', 'Salar Ascotán, Parque Enea 1281, Santiago', 'eduardopalma@micro.cl', '+56 2 2595 4600', 'Instrumentación industrial', 'Cristián Flores', ['telecomunicaciones']],
         'redsur' => ['Redes del Sur SpA', '76.412.905-1', 'Manuel Montt 1120, Temuco', 'ventas@redesdelsur.cl', '+56 45 2218 770', 'Redes y telecomunicaciones', 'Marcela Aravena', ['telecomunicaciones', 'ciberseguridad']],

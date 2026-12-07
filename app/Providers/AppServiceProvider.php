@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Mail\DemoMailRedirect;
 use App\Models\AnnualBudget;
 use App\Models\DashboardTemplate;
 use App\Models\EquipmentUnit;
@@ -46,6 +47,8 @@ use Aws\Textract\TextractClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -98,6 +101,9 @@ class AppServiceProvider extends ServiceProvider
         // Auditoría de seguridad (docs/auditoria-seguridad.md, B2): los IDs de ruta son bigint. Un valor no numérico
         // o fuera de rango ("abc", "1'", 99999999999999999999) responde 404 en vez de llegar a PostgreSQL como 500.
         Route::patterns(array_fill_keys(self::NUMERIC_ROUTE_PARAMETERS, '[0-9]{1,18}'));
+
+        // Sitio de demostración: el correo a cuentas y proveedores sembrados va a una casilla propia (config mail.demo).
+        Event::listen(MessageSending::class, [DemoMailRedirect::class, 'handle']);
 
         // Detrás del ALB interno (HTTP) la petición llega como http; los enlaces generados deben seguir en https.
         if (str_starts_with((string) config('app.url'), 'https://')) {

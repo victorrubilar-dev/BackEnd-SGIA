@@ -6,29 +6,55 @@ use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
-/** `mail.to` (MAIL_TO_ADDRESS): en la demostración todo correo de la app llega solo a una casilla propia. */
+/** `mail.demo` (MAIL_TO_ADDRESS, MAIL_TO_ALLOW): en la demostración el correo va a casillas propias. */
 class MailRedirectTest extends TestCase
 {
-    private function sentTo(): array
+    /** @return array{to: list<string>, cc: list<string>} */
+    private function send(string $to, ?string $cc = null): array
     {
         Mail::purge('array');
-        Mail::mailer('array')->raw('Reporte', fn (Message $m) => $m->to('director@sgia.cl')->cc('panol@sgia.cl')->subject('SGIA'));
+        Mail::mailer('array')->raw('Reporte', function (Message $m) use ($to, $cc) {
+            $m->to($to)->subject('SGIA');
+            if ($cc) {
+                $m->cc($cc);
+            }
+        });
         $sent = Mail::mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        $emails = fn (array $list) => array_map(fn ($a) => $a->getAddress(), $list);
 
-        return array_map(fn ($a) => $a->getAddress(), [...$sent->getTo(), ...$sent->getCc()]);
+        return ['to' => $emails($sent->getTo()), 'cc' => $emails($sent->getCc())];
     }
 
-    public function test_without_redirect_mail_goes_to_its_recipients(): void
+    private function demo(?string $to, array $allow = []): void
     {
-        config(['mail.to' => ['address' => null, 'name' => null]]);
-
-        $this->assertSame(['director@sgia.cl', 'panol@sgia.cl'], $this->sentTo());
+        config(['mail.demo' => ['to' => $to, 'allow' => $allow]]);
     }
 
-    public function test_redirect_sends_everything_only_to_the_demo_inbox(): void
+    public function test_without_demo_inbox_mail_goes_to_its_recipients(): void
     {
-        config(['mail.to' => ['address' => 'demo@ejemplo.cl', 'name' => 'SGIA demostración']]);
+        $this->demo(null);
 
-        $this->assertSame(['demo@ejemplo.cl'], $this->sentTo());
+        $this->assertSame(['to' => ['director@sgia.cl'], 'cc' => ['panol@sgia.cl']], $this->send('director@sgia.cl', 'panol@sgia.cl'));
+    }
+
+    public function test_recipients_not_allowed_go_only_to_the_demo_inbox(): void
+    {
+        $this->demo('demo@ejemplo.cl');
+
+        $this->assertSame(['to' => ['demo@ejemplo.cl'], 'cc' => []], $this->send('director@sgia.cl', 'panol@sgia.cl'));
+    }
+
+    public function test_allowed_recipient_receives_it_directly(): void
+    {
+        $this->demo('demo@ejemplo.cl', ['proveedor@ejemplo.cl']);
+
+        $this->assertSame(['to' => ['Proveedor@Ejemplo.cl'], 'cc' => []], $this->send('Proveedor@Ejemplo.cl'));
+    }
+
+    public function test_mixed_recipients_keep_the_allowed_and_add_the_demo_inbox(): void
+    {
+        $this->demo('demo@ejemplo.cl', ['proveedor@ejemplo.cl']);
+
+        $this->assertSame(['to' => ['proveedor@ejemplo.cl', 'demo@ejemplo.cl'], 'cc' => []], $this->send('proveedor@ejemplo.cl', 'director@sgia.cl'));
     }
 }
