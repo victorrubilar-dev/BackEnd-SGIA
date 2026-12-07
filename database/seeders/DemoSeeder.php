@@ -528,7 +528,7 @@ class DemoSeeder extends Seeder
                 ]);
             }
         }
-        User::where('email', config('sgia.seed_director_email'))->update(['name' => 'Claudio Riquelme Fuentes', 'area' => Career::AREA_INFORMATICA]);
+        User::where('email', config('sgia.seed_director_email'))->update(['name' => config('sgia.seed_director_name'), 'run' => config('sgia.seed_director_run') ? ChileanRut::normalize(config('sgia.seed_director_run')) : null, 'area' => Career::AREA_INFORMATICA]);
         User::where('email', 'panol@sgia.cl')->update(['name' => 'Patricio Huenchullán Vera', 'storeroom_id' => $storerooms[Storeroom::DEFAULT_CODE]->id]);
 
         return $storerooms;

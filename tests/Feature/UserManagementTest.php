@@ -129,6 +129,22 @@ class UserManagementTest extends TestCase
         $this->assertTrue(Hash::check('SeguraClave123', $createdUser->password));
     }
 
+    public function test_run_is_validated_normalized_and_unique(): void
+    {
+        Sanctum::actingAs($this->admin);
+        $user = fn (string $run, string $email) => [
+            'run' => $run, 'name' => 'Directora de prueba', 'email' => $email, 'role' => User::ROLE_DIRECTOR,
+            'password' => 'SeguraClave123', 'password_confirmation' => 'SeguraClave123',
+        ];
+
+        $id = $this->postJson('/api/users', $user('11.111.111-1', 'run1_'.uniqid().'@inacap.cl'))
+            ->assertCreated()->assertJsonPath('data.run', '11111111-1')->json('data.id');
+        $this->postJson('/api/users', $user('11111111-1', 'run2_'.uniqid().'@inacap.cl'))->assertUnprocessable()->assertJsonValidationErrors('run');
+        $this->postJson('/api/users', $user('11111111-2', 'run3_'.uniqid().'@inacap.cl'))->assertUnprocessable()->assertJsonValidationErrors('run');
+
+        $this->patchJson("/api/users/{$id}", ['run' => ''])->assertOk()->assertJsonPath('data.run', null);
+    }
+
     public function test_create_user_validates_required_fields_and_email_uniqueness(): void
     {
         Sanctum::actingAs($this->admin);

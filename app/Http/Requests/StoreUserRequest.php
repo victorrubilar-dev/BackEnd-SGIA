@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Rules\ChileanRut;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -14,9 +15,21 @@ class StoreUserRequest extends FormRequest
         return $this->user()?->can('create', User::class) ?? false;
     }
 
+    /** El RUN se guarda normalizado (`12345678-9`): así la unicidad no depende del formato. */
+    protected function prepareForValidation(): void
+    {
+        $run = $this->input('run');
+        if (is_string($run) && ChileanRut::isValid($run)) {
+            $this->merge(['run' => ChileanRut::normalize($run)]);
+        } elseif ($run === '') {
+            $this->merge(['run' => null]);
+        }
+    }
+
     public function rules(): array
     {
         return [
+            'run' => ['nullable', 'string', 'max:12', new ChileanRut, Rule::unique('users', 'run')],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'role' => ['required', 'string', Rule::in(User::ROLES)],
@@ -42,6 +55,7 @@ class StoreUserRequest extends FormRequest
             'career_ids.array' => 'career_ids debe ser una lista de carreras.',
             'career_ids.*.exists' => 'Una de las carreras seleccionadas no existe.',
             'career_ids.*.distinct' => 'Las carreras no pueden repetirse.',
+            'run.unique' => 'Este RUN ya está registrado.',
             'name.required' => 'El nombre completo es requerido.',
             'email.required' => 'El correo electrónico es requerido.',
             'email.email' => 'El correo electrónico debe ser una dirección válida.',

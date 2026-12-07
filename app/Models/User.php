@@ -13,12 +13,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
  * @property string|null $role Código del rol (`AD-01`…), derivado de `role_id`.
+ * @property string|null $run RUN normalizado (`12345678-9`), opcional.
+ * @property Carbon|null $last_login_at
  */
-#[Fillable(['name', 'email', 'password', 'last_login_at', 'role', 'area', 'is_active', 'storeroom_id'])]
+#[Fillable(['run', 'name', 'email', 'password', 'last_login_at', 'role', 'area', 'is_active', 'storeroom_id'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
