@@ -80,6 +80,7 @@ final class ReportSubscriptionPeriod
         $to = CarbonImmutable::parse($this->to, self::TIMEZONE);
 
         return match ($this->frequency) {
+            ReportSubscription::FREQUENCY_ONCE => $this->range(),
             ReportSubscription::FREQUENCY_WEEKLY => 'semana del '.$from->format($from->year === $to->year ? 'd-m' : 'd-m-Y').' al '.$to->format('d-m-Y'),
             ReportSubscription::FREQUENCY_MONTHLY => self::MONTHS[$from->month].' '.$from->year,
             default => ($from->month === 1 ? '1.er' : '2.º').' semestre '.$from->year,

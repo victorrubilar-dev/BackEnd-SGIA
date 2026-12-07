@@ -671,3 +671,8 @@ Nuevo `POST /api/purchase-requests/{id}/order/scan` (`DIR-01`, `file` multipart,
 - `GET /api/loans/{id}/review` de una `en_proceso`: nuevo `items[].missing_units` (asignadas que aún no vuelven al pañol, misma forma de unidad); `suggested_units` ya trae el reemplazo, y `shortage` de equipos y maquetas puede ser `> 0` si no hay reemplazo. El diálogo de entrega debe mostrar `missing_units` y marcar el reemplazo como cambiado.
 - `deliver` responde `422` si una unidad entregada no está en el pañol o está reservada para otra clase.
 - Se quitó la liberación automática al terminar el horario: una unidad no devuelta sigue `prestado` y el préstamo aparece atrasado.
+
+## «Enviar por correo» en /reportes (dic 2026)
+
+Aditivo: `POST /api/me/reports/email` con `{ report_id, title, path, params, from, to }` (los mismos `report_id`/`title`/`path`/`params` que la suscripción, más el período elegido en la pantalla; en reportes «foto» y por año, `from`/`to` del día o del año). Manda el reporte una vez y ya al correo del usuario y responde `200 { message: "El reporte se envió a …" }`; `422` (`errors.report_id`) si el rol no puede ese reporte, `429` por `throttle:sensitive`. No crea suscripción ni toca «Mis suscripciones». Contrato en `docs/suscripcion-reportes.md`.
+

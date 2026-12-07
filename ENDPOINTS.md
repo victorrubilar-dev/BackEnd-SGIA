@@ -558,6 +558,7 @@ Todos responden un `.xlsx` (`Content-Disposition: attachment; filename="<prefijo
 | `POST` | `/api/me/report-subscriptions` | `DIR-01`, `PAN-01`, `AD-01` | Suscribirse a un reporte (`report_id`, `title`, `path`, `params`, `frequency`: `weekly`/`monthly`/`semester`); valida con la vista previa (`403`/`422`), máx. 20, sin duplicados. | ✅ Implementado |
 | `PATCH` / `DELETE` | `/api/me/report-subscriptions/{id}` | `DIR-01`, `PAN-01`, `AD-01` | Cambiar frecuencia, pausar/reanudar (`is_active`) o quitar una suscripción propia. | ✅ Implementado |
 | `POST` | `/api/me/report-subscriptions/{id}/send` | `DIR-01`, `PAN-01`, `AD-01` | «Enviar ahora» el último período completo (`202`, en cola; `throttle:sensitive`). | ✅ Implementado |
+| `POST` | `/api/me/reports/email` | `DIR-01`, `PAN-01`, `AD-01` | «Enviar por correo» el reporte de la pantalla, una vez y ya, al correo del usuario (`report_id`, `title`, `path`, `params`, `from`, `to`); `200 { message }`, `422` si el rol no puede ese reporte o los filtros no valen (`throttle:sensitive`). No crea suscripción. | ✅ Implementado |
 
 ---
 

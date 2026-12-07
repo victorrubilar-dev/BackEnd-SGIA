@@ -319,6 +319,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::patch('/me/report-subscriptions/{reportSubscription}', [ReportSubscriptionController::class, 'update']);
         Route::delete('/me/report-subscriptions/{reportSubscription}', [ReportSubscriptionController::class, 'destroy']);
         Route::post('/me/report-subscriptions/{reportSubscription}/send', [ReportSubscriptionController::class, 'send'])->middleware('throttle:sensitive');
+        // «Enviar por correo» junto a «Descargar Excel»: el reporte de la pantalla, una vez, al correo del usuario.
+        Route::post('/me/reports/email', [ReportSubscriptionController::class, 'email'])->middleware('throttle:sensitive');
     });
 
     // REQ-14: Dashboards (FU-06, DIR-01): solo GraphQL

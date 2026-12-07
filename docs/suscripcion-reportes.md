@@ -36,6 +36,10 @@ POST   /api/me/report-subscriptions                 { report_id, title, path, pa
 PATCH  /api/me/report-subscriptions/{id}            { frequency?, is_active? }   → Suscripción (reactivar limpia paused_reason)
 DELETE /api/me/report-subscriptions/{id}            → 204
 POST   /api/me/report-subscriptions/{id}/send       → 202 (en cola) | 429
+POST   /api/me/reports/email                        { report_id, title, path, params, from, to }
+       → 200 { message } | 422 (ruta, filtros, período, rol sin ese reporte) | 429
+       «Enviar por correo» junto a «Descargar Excel»: una vez y ya, con el período de la pantalla, sin guardar
+       suscripción (frecuencia interna `once`; el correo no ofrece pausar).
 ```
 
 Suscripción:

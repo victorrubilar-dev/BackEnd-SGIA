@@ -44,7 +44,9 @@ El archivo es demasiado grande para adjuntarlo: descárgalo en SGIA.
 Abrir en SGIA
 </x-mail::button>
 
+@if ($frequency !== \App\Models\ReportSubscription::FREQUENCY_ONCE)
 Para pausar o quitar este envío, entra a «Mis suscripciones» en la página de reportes.
+@endif
 
 <x-slot:footer>
 <x-mail::footer>
