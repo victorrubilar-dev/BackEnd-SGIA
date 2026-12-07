@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Rules\ChileanRut;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -16,12 +17,24 @@ class UpdateUserRequest extends FormRequest
         return $this->user()?->can('update', $targetUser) ?? false;
     }
 
+    /** El RUN se guarda normalizado (`12345678-9`): así la unicidad no depende del formato. */
+    protected function prepareForValidation(): void
+    {
+        $run = $this->input('run');
+        if (is_string($run) && ChileanRut::isValid($run)) {
+            $this->merge(['run' => ChileanRut::normalize($run)]);
+        } elseif ($run === '') {
+            $this->merge(['run' => null]);
+        }
+    }
+
     public function rules(): array
     {
         $targetUser = $this->route('user');
         $userId = $targetUser instanceof User ? $targetUser->id : $targetUser;
 
         return [
+            'run' => ['sometimes', 'nullable', 'string', 'max:12', new ChileanRut, Rule::unique('users', 'run')->ignore($userId)],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => [
                 'sometimes',

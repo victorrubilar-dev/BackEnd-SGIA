@@ -63,7 +63,7 @@
 
 ### Cuerpos nuevos en endpoints existentes
 
-- `POST/PATCH /api/users`: `storeroom_id` (pañol por defecto del usuario; `null` lo quita) y `career_ids` (reemplaza las carreras; si no se envía, no se tocan). `GET /api/users` filtra por `storeroom_id` y `career_id`.
+- `POST/PATCH /api/users`: `run` (opcional, RUN chileno válido, único; se guarda normalizado `12345678-9` y viene en cada usuario), `storeroom_id` (pañol por defecto del usuario; `null` lo quita) y `career_ids` (reemplaza las carreras; si no se envía, no se tocan). `GET /api/users` filtra por `storeroom_id` y `career_id`.
 - `POST /api/loans/checkout`: `student_id` **o** `student_rut`.
 
 ### Flujos de pantalla sugeridos
@@ -151,7 +151,7 @@
 | Método | Endpoint | Roles Permitidos | Descripción / Parámetros | Estado |
 |---|---|---|---|:---:|
 | `GET` | `/api/users` | `AD-01` | Listado paginado de usuarios con sus `careers`.<br>**Query Params:** `role`, `area`, `is_active`, `storeroom_id`, `career_id`, `search` (nombre/email), `linkable=1` (solo OC que aún esperan factura: no canceladas y sin ingreso vigente), `per_page` (1-100). | ✅ Implementado |
-| `POST` | `/api/users` | `AD-01` | Crea un nuevo usuario en el sistema.<br>**Body:** `name`, `email` (único), `role` (`AD-01`, `DIR-01`, `PAN-01`, `PRO-01`), `area` (opcional), `password`, `password_confirmation`, `is_active` (opcional), `storeroom_id` (opcional, pañol por defecto), `career_ids` (opcional, lista de carreras). | ✅ Implementado |
+| `POST` | `/api/users` | `AD-01` | Crea un nuevo usuario en el sistema.<br>**Body:** `run` (opcional, único), `name`, `email` (único), `role` (`AD-01`, `DIR-01`, `PAN-01`, `PRO-01`), `area` (opcional), `password`, `password_confirmation`, `is_active` (opcional), `storeroom_id` (opcional, pañol por defecto), `career_ids` (opcional, lista de carreras). | ✅ Implementado |
 | `GET` | `/api/users/{id}` | `AD-01` | Obtiene el detalle de un usuario específico. | ✅ Implementado |
 | `PUT / PATCH` | `/api/users/{id}` | `AD-01` | Actualiza los datos de un usuario (nombre, rol, área, email con validación de unicidad ignorando propio ID, contraseña opcional, `storeroom_id`, `career_ids`: si se envía reemplaza las carreras). | ✅ Implementado |
 | `DELETE` | `/api/users/{id}` | `AD-01` | Elimina un usuario y borra en cascada sus tokens y registros de sesión. | ✅ Implementado |

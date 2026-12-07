@@ -93,6 +93,7 @@ class UserController extends Controller
 
         $user = DB::transaction(function () use ($validated) {
             $user = User::create([
+                'run' => $validated['run'] ?? null,
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 'role' => $validated['role'],

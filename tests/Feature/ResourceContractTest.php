@@ -89,7 +89,7 @@ class ResourceContractTest extends TestCase
 
     public function test_user_and_catalog_resources(): void
     {
-        $this->assertKeys(UserResource::class, User::factory()->create(), explode(',', 'area,created_at,email,id,is_active,last_login_at,name,role,storeroom_id,updated_at'));
+        $this->assertKeys(UserResource::class, User::factory()->create(), explode(',', 'area,created_at,email,id,is_active,last_login_at,name,role,run,storeroom_id,updated_at'));
         $this->assertKeys(OracleCategoryResource::class, OracleCategory::factory()->create(), ['id', 'name']);
         $this->assertKeys(SupplierResource::class, Supplier::factory()->create(), explode(',', 'address,areas,category,contact_name,created_at,email,id,is_active,name,phone,rut,updated_at'));
 

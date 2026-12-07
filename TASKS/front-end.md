@@ -676,3 +676,7 @@ Nuevo `POST /api/purchase-requests/{id}/order/scan` (`DIR-01`, `file` multipart,
 
 Aditivo: `POST /api/me/reports/email` con `{ report_id, title, path, params, from, to }` (los mismos `report_id`/`title`/`path`/`params` que la suscripción, más el período elegido en la pantalla; en reportes «foto» y por año, `from`/`to` del día o del año). Manda el reporte una vez y ya al correo del usuario y responde `200 { message: "El reporte se envió a …" }`; `422` (`errors.report_id`) si el rol no puede ese reporte, `429` por `throttle:sensitive`. No crea suscripción ni toca «Mis suscripciones». Contrato en `docs/suscripcion-reportes.md`.
 
+## RUN de usuarios (dic 2026)
+
+Aditivo: `UserResource` (y `GET /api/me`) trae `run` (`12345678-9` o `null`). `POST /api/users` y `PATCH /api/users/{id}` aceptan `run` opcional: RUN chileno válido (con o sin puntos), único; `''` lo quita; `422` en `errors.run` si es inválido o está repetido. El formulario de usuarios de la web ya lo pedía al crear (antes se ignoraba) y no deja editarlo.
+
