@@ -67,6 +67,23 @@ Plan en `docs/panol-por-carrera.md`. Hecho en el backend:
 
 Pendiente en el frontend: columna y selectores «Área» y «Pañol sugerido» en Administración → Catálogos → Carreras, y rellenar el pañol con el de la carrera en la solicitud del profesor (web y móvil); hecho en web y móvil el 2026-12-03, junto con la confirmación al cambiar el pañol. `POST /api/loans/requests` ya acepta como `location_id` una sala o taller de **cualquier** pañol: el selector de sala busca entre todas (`GET /api/locations?search=`).
 
+### A10. Productos sin borrado — Rompe contrato (2026-12-06)
+`DELETE /api/products/{id}` ya no existe (responde `405`): un producto nunca se elimina, solo se desactiva con `PATCH /api/products/{id}/status` (`is_active: false`), para conservar el historial de préstamos, compras y auditoría. Quitar el botón «Eliminar producto» del inventario y `deleteProducto`/`useDeleteProducto` del cliente. Hecho en la web el 2026-12-06.
+
+### A11. Marca, modelo y equipos montados en maquetas — Pronto (2026-12-06)
+Plan en `docs/maqueta-componentes.md`.
+- `ProductResource` agrega `brand` y `model` (texto o `null`); `POST/PATCH /api/products` los aceptan (opcionales, máx. 100). Salen en las fichas PDF.
+- Nuevo estado de unidad `en_maqueta` (y la clave `en_maqueta` en `by_status` del contenido de estantes). `EquipmentUnitResource` agrega `parent_unit_id`; el detalle suma `parent_unit` (`{id, code, product_name}` o `null`) y `components` (unidades montadas).
+- `POST /api/equipment-units/{id}/components` (`unit_ids`) y `DELETE /api/equipment-units/{id}/components/{componentId}` (`DIR-01`, `PAN-01`) montan y quitan equipos de una unidad de maqueta. `GET /api/equipment-units` acepta `product_type`.
+- Insumos en maquetas: `POST /api/equipment-units/{id}/supplies` (`product_id`, `quantity`, descuenta stock) y `POST /api/equipment-units/{id}/supplies/{supplyId}/remove` (`outcome`: `devuelto` vuelve al stock, `gastado` no). El detalle de la unidad suma `supplies` (`removed_at`, `removal_outcome`).
+- **Código de activo solo en equipos y maquetas, por unidad** (rompe contrato): `POST /api/products` lo rechaza en insumos (`422`); en equipos y maquetas `codigo_activo` va a todas las unidades creadas y `units[i].codigo_activo` a una. `PATCH /api/products/{id}` solo acepta `null`. El Excel de carga masiva también lo rechaza en insumos.
+- Alta de maqueta: `units[i].component_unit_ids` y `units[i].supplies` en `POST /api/products`; `brand`/`model` prohibidos en maquetas (`422`).
+
+Pendiente en el frontend: formulario de producto por tipo (marca y modelo solo en insumos y equipos; en maquetas, la lista «Maquetas a crear» con equipos e insumos de cada una); etiqueta «En maqueta»; equipos e insumos en las unidades de maqueta. Hecho en la web el 2026-12-06.
+
+### A12. Revisión antes de entregar un préstamo preparado — Informativo (2026-12-06)
+`GET /api/loans/{id}/review` ya no responde `422` para un préstamo `en_proceso`: propone las unidades ya asignadas (`suggested_units`), ofrece también las disponibles (`available_units`) y `shortage` es `0`. El cambio de último minuto va en `POST /api/loans/{id}/deliver` con `items[].unit_ids`. Detalle en `docs/revision-solicitud-prestamo.md`. Sin cambios de forma.
+
 ## B. Cambios que vienen (rework)
 
 Avisar al frontend **antes** de aplicarlos; ninguno está hecho todavía.
@@ -382,7 +399,7 @@ Especificación completa: `docs/solicitud-prestamo-profesor.md`.
 ## Ronda TASK.md: reserva, exceso, duplicados y trazabilidad
 
 - `AnnualBudgetResource` y `BudgetSummaryResource`: nuevo `free_amount` = `available_amount` − `reserved_amount` (lo gastable). **`available_amount` ya no baja al reservar una OC** (= inicial − consumido); `consumed_amount` = inicial − available. Reservar y consumir validan contra `free_amount`. `available_amount` puede ser negativo si DIR-01 autorizó un exceso.
-- `POST /api/invoice-intakes/{id}/confirm`: si lo facturado supera lo libre responde `422 {message, code: "over_budget", over_by, free_amount, total}`. Reenviar con `allow_over_budget: true` solo funciona para `DIR-01` (otro rol: `403` con el mismo `code`).
+- `POST /api/invoice-intakes/{id}/confirm`: si lo facturado supera lo libre responde `422 {message, code: "over_budget", over_by, free_amount, total}`. ~~Reenviar con `allow_over_budget: true` solo funciona para `DIR-01`~~ (retirado, ver abajo).
 - Factura duplicada (mismo `document_number` y proveedor, vigente): `422` en `document_number`. `linked` indica si quedó asociada a una OC.
 - Nuevo `GET /api/purchases/{id}/trace` (AD-01, DIR-01, PAN-01): `{purchase, quotations[], invoices[], budget_movements[], stock_entries[]}`.
 - OCR local: detecta el número de factura en `prueba1..3` (`N* 1111`, `Ne208`, `N? 20050`).
@@ -634,3 +651,23 @@ Sin cambios de contrato. `supplier_name` ahora trae el nombre **registrado** del
 - `POST /api/loans/checkin`: fila con `send_to_maintenance: true` (solo equipo/maqueta) devuelve las unidades sin cajón, las deja `en_reparacion` y abre por cada una una mantención correctiva ligada a su informe abierto. `units[].notes` (opcional) es la nota técnica. En un insumo, `422` en `items.{i}.send_to_maintenance`.
 - `POST /api/incident-reports`: `reported_for` (opcional, solo `PAN-01`) es el nombre del alumno por quien informa el pañol; queda en `teacher_name`. Otro rol `422`.
 - Profesor: el selector de «mis equipos prestados» sale de `GET /api/loans/requests` (préstamos `procesado`, unidades sin `returned_at`) y envía el código como `equipment_code`; no hay endpoint nuevo.
+
+## Lectura y comprobación de la OC antes de subirla (dic 2026)
+
+Nuevo `POST /api/purchase-requests/{id}/order/scan` (`DIR-01`, `file` multipart, 10 por minuto; no guarda). Respuesta:
+
+```json
+{ "order_number": "IP8344", "readable": true,
+  "supplier": { "expected": "Zenner SpA", "detected": "Zenner SpA", "matches": true },
+  "items": [{ "purchase_request_item_id": 3, "product_name": "Tarjeta…", "detected_name": "TARJETA DE INTERCONEXION…" }],
+  "matches": true }
+```
+
+`order_number` y `detected_name` son `null` si no se reconocen; `supplier.matches` es `null` si no se reconoció al proveedor. La web oculta el campo «N° de la orden de compra» hasta elegir el archivo (solo lectura si se leyó, editable si no), muestra la comparación y, si `matches` es `false`, exige confirmar que el archivo es la OC de esta solicitud antes de subirla. `POST …/order` sigue igual.
+
+## Reserva de unidades por horario (dic 2026, `docs/reserva-por-horario.md`)
+
+- Aprobar ya no deja las unidades `prestado`: las reserva para el horario con margen de 30 minutos y pasan a `prestado` al entregar. El conteo «disponible» de un producto ya no baja al aprobar.
+- `GET /api/loans/{id}/review` de una `en_proceso`: nuevo `items[].missing_units` (asignadas que aún no vuelven al pañol, misma forma de unidad); `suggested_units` ya trae el reemplazo, y `shortage` de equipos y maquetas puede ser `> 0` si no hay reemplazo. El diálogo de entrega debe mostrar `missing_units` y marcar el reemplazo como cambiado.
+- `deliver` responde `422` si una unidad entregada no está en el pañol o está reservada para otra clase.
+- Se quitó la liberación automática al terminar el horario: una unidad no devuelta sigue `prestado` y el préstamo aparece atrasado.

@@ -188,6 +188,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/purchase-requests/{purchaseRequest}/quotations', [PurchaseRequestController::class, 'storeQuotation']);
         Route::delete('/purchase-requests/{purchaseRequest}/quotations/{quotation}', [PurchaseRequestController::class, 'destroyQuotation'])->scopeBindings();
         Route::post('/purchase-requests/{purchaseRequest}/select-quotation', [PurchaseRequestController::class, 'selectQuotation']);
+        Route::post('/purchase-requests/{purchaseRequest}/order/scan', [PurchaseRequestController::class, 'scanOrder'])->middleware('throttle:sensitive');
         Route::post('/purchase-requests/{purchaseRequest}/order', [PurchaseRequestController::class, 'storeOrder']);
         Route::post('/purchase-requests/{purchaseRequest}/cancel', [PurchaseRequestController::class, 'cancel']);
     });
@@ -383,7 +384,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/products/import/preview', [ProductImportController::class, 'preview']);
         Route::post('/products/import', [ProductImportController::class, 'store'])->middleware('throttle:sensitive');
     });
-    Route::apiResource('products', ProductController::class);
+    // Los productos nunca se eliminan: se desactivan (PATCH /products/{id}/status) por auditoría.
+    Route::apiResource('products', ProductController::class)->except('destroy');
 
     // Unidades de equipo (productos `equipo` y `maqueta`): lectura para todos,
     // escritura DIR-01/PAN-01 y borrado DIR-01 (EquipmentUnitPolicy).
@@ -401,6 +403,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::middleware('role:DIR-01,PAN-01')->group(function () {
         Route::patch('/equipment-units/{equipmentUnit}', [EquipmentUnitController::class, 'update']);
         Route::patch('/equipment-units/{equipmentUnit}/status', [EquipmentUnitController::class, 'updateStatus']);
+        Route::post('/equipment-units/{equipmentUnit}/components', [EquipmentUnitController::class, 'attachComponents']);
+        Route::delete('/equipment-units/{equipmentUnit}/components/{component}', [EquipmentUnitController::class, 'detachComponent']);
+        Route::post('/equipment-units/{equipmentUnit}/supplies', [EquipmentUnitController::class, 'attachSupply']);
+        Route::post('/equipment-units/{equipmentUnit}/supplies/{supply}/remove', [EquipmentUnitController::class, 'detachSupply']);
     });
     Route::middleware('role:DIR-01')->delete('/equipment-units/{equipmentUnit}', [EquipmentUnitController::class, 'destroy']);
 

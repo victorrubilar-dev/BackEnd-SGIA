@@ -46,16 +46,6 @@ class ProductPolicy
     }
 
     /**
-     * Determine whether the user can delete the product (DIR-01).
-     */
-    public function delete(User $user, Product $product): bool
-    {
-        return $user->is_active && $user->hasRole([
-            User::ROLE_DIRECTOR,
-        ]);
-    }
-
-    /**
      * Determine whether the user can update the status of the product.
      */
     public function updateStatus(User $user, Product $product): bool

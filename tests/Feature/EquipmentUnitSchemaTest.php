@@ -94,14 +94,12 @@ class EquipmentUnitSchemaTest extends TestCase
         }
     }
 
-    public function test_product_with_units_cannot_be_deleted(): void
+    public function test_products_cannot_be_deleted_only_deactivated(): void
     {
         Sanctum::actingAs(User::factory()->create(['role' => User::ROLE_DIRECTOR, 'is_active' => true]));
         $unit = EquipmentUnit::factory()->create();
 
-        $this->deleteJson('/api/products/'.$unit->product_id)
-            ->assertStatus(422)
-            ->assertJsonPath('message', 'El producto tiene equipos registrados; dalos de baja en su lugar.');
+        $this->deleteJson('/api/products/'.$unit->product_id)->assertStatus(405);
         $this->assertDatabaseHas('products', ['id' => $unit->product_id]);
     }
 

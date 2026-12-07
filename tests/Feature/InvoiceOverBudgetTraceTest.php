@@ -3,8 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\AnnualBudget;
-use App\Models\AuditLog;
-use App\Models\BudgetMovement;
 use App\Models\InvoiceIntake;
 use App\Models\Product;
 use App\Models\User;
@@ -17,7 +15,7 @@ use Tests\Concerns\CreatesQuotations;
 use Tests\TestCase;
 
 /**
- * Exceso de presupuesto en factura (solo DIR-01), factura duplicada y trazabilidad de la OC.
+ * Exceso de presupuesto en factura (siempre rechazado), factura duplicada y trazabilidad de la OC.
  */
 class InvoiceOverBudgetTraceTest extends TestCase
 {
@@ -57,7 +55,7 @@ class InvoiceOverBudgetTraceTest extends TestCase
         return InvoiceIntake::factory()->create(['annual_budget_id' => $this->budget->id]);
     }
 
-    public function test_over_budget_is_an_alert_and_only_director_can_authorize_it(): void
+    public function test_over_budget_is_always_rejected_and_nothing_is_consumed(): void
     {
         $this->as(User::ROLE_DIRECTOR);
         $intake = $this->draft();
@@ -66,27 +64,20 @@ class InvoiceOverBudgetTraceTest extends TestCase
             ->assertJsonPath('code', 'over_budget')->assertJsonPath('over_by', '500.00')
             ->assertJsonPath('free_amount', '1000.00')->assertJsonPath('total', '1500.00');
 
-        // AD-01 ya no opera facturas: ni siquiera llega a la regla del exceso.
-        $this->as(User::ROLE_ADMIN);
-        $this->confirm($intake, ['allow_over_budget' => true])->assertForbidden();
+        // La antigua autorización del exceso ya no existe: el campo se ignora y sigue siendo 422.
+        $this->confirm($intake, ['allow_over_budget' => true])->assertStatus(422)->assertJsonPath('code', 'over_budget');
+
         $this->assertSame('borrador', $intake->fresh()->status);
-
-        $director = $this->as(User::ROLE_DIRECTOR);
-        $this->confirm($intake, ['allow_over_budget' => true])->assertOk()->assertJsonPath('data.status', 'confirmado');
-
-        $this->assertSame('-500.00', $this->budget->fresh()->available_amount);
-        $this->assertDatabaseHas('budget_movements', ['invoice_intake_id' => $intake->id, 'type' => 'consumo', 'user_id' => $director->id]);
-        $this->assertStringContainsString('500', BudgetMovement::where('invoice_intake_id', $intake->id)->where('type', 'consumo')->value('notes'));
-        $log = AuditLog::where('action', 'over_budget_authorized')->firstOrFail();
-        $this->assertSame($director->id, $log->new_values['authorized_by']);
-        $this->assertSame('500.00', $log->new_values['over_by']);
+        $this->assertSame('1000.00', $this->budget->fresh()->available_amount);
+        $this->assertSame(0, $this->supply->fresh()->quantity);
+        $this->assertDatabaseMissing('budget_movements', ['invoice_intake_id' => $intake->id]);
     }
 
-    public function test_allow_over_budget_without_excess_is_harmless_and_invalid_value_is_422(): void
+    public function test_invoice_that_uses_exactly_the_free_amount_is_confirmed(): void
     {
         $this->as(User::ROLE_DIRECTOR);
-        $this->confirm($this->draft(), ['allow_over_budget' => true], 'F-2', 100)->assertOk();
-        $this->confirm($this->draft(), ['allow_over_budget' => 'quizá'], 'F-3', 100)->assertStatus(422)->assertJsonValidationErrors('allow_over_budget');
+        $this->confirm($this->draft(), [], 'F-2', 1000)->assertOk()->assertJsonPath('data.status', 'confirmado');
+        $this->assertSame('0.00', $this->budget->fresh()->available_amount);
     }
 
     public function test_reservation_blocks_other_spending_but_own_reservation_is_released_first(): void

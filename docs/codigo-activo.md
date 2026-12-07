@@ -1,6 +1,6 @@
 # Código de activo en productos (`codigo_activo`)
 
-Estado: implementado en backend y web. Para equipos y maquetas lo reemplaza `codigos-unidad.md` (el código de activo pasa a cada unidad).
+Estado: **reemplazado** (2026-12-06). El código de activo es solo de equipos y maquetas y va en cada unidad (`codigos-unidad.md`, `maqueta-componentes.md`); los insumos ya no llevan. La columna queda con los códigos antiguos de insumos, que se pueden borrar.
 
 ## Problema
 El producto no tiene dónde registrar su código de activo.

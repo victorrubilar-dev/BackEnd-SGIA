@@ -119,12 +119,12 @@ class ResourceContractTest extends TestCase
     {
         $product = Product::factory()->create();
 
-        $this->assertKeys(ProductResource::class, $product, explode(',', 'area,barcode,cajon_id,career_id,category_id,codigo_activo,created_at,created_by,description,estado,has_photo,id,is_active,is_critical_stock,is_warning_stock,location_id,maintenance_frequency_months,maintenance_priority,master_code,name,oracle_category_id,photo_url,quantity,quantity_in_repair,quantity_written_off,reference_price,requires_calibration,stock_minimo,supplier_id,type,updated_at,updated_by'));
+        $this->assertKeys(ProductResource::class, $product, explode(',', 'area,barcode,brand,cajon_id,career_id,category_id,codigo_activo,created_at,created_by,description,estado,has_photo,id,is_active,is_critical_stock,is_warning_stock,location_id,maintenance_frequency_months,maintenance_priority,master_code,model,name,oracle_category_id,photo_url,quantity,quantity_in_repair,quantity_written_off,reference_price,requires_calibration,stock_minimo,supplier_id,type,updated_at,updated_by'));
 
         // Con `?storeroom_id=` el listado suma `available_in_storeroom`.
         $withAvailability = Product::factory()->create();
         $withAvailability->setAttribute('available_in_storeroom', 2);
-        $keys = explode(',', 'area,available_in_storeroom,barcode,cajon_id,career_id,category_id,codigo_activo,created_at,created_by,description,estado,has_photo,id,is_active,is_critical_stock,is_warning_stock,location_id,maintenance_frequency_months,maintenance_priority,master_code,name,oracle_category_id,photo_url,quantity,quantity_in_repair,quantity_written_off,reference_price,requires_calibration,stock_minimo,supplier_id,type,updated_at,updated_by');
+        $keys = explode(',', 'area,available_in_storeroom,barcode,brand,cajon_id,career_id,category_id,codigo_activo,created_at,created_by,description,estado,has_photo,id,is_active,is_critical_stock,is_warning_stock,location_id,maintenance_frequency_months,maintenance_priority,master_code,model,name,oracle_category_id,photo_url,quantity,quantity_in_repair,quantity_written_off,reference_price,requires_calibration,stock_minimo,supplier_id,type,updated_at,updated_by');
         $this->assertKeys(ProductResource::class, $withAvailability, $keys);
 
         $alert = StockAlert::create(['product_id' => $product->id, 'alert_type' => 'warning', 'current_stock' => 1, 'stock_minimo' => 1, 'message' => 'm', 'is_resolved' => false]);
@@ -174,7 +174,7 @@ class ResourceContractTest extends TestCase
 
     public function test_equipment_unit_resource(): void
     {
-        $this->assertKeys(EquipmentUnitResource::class, EquipmentUnit::factory()->create(), explode(',', 'cajon_id,code,codigo_activo,created_at,created_by,id,last_maintenance_at,next_maintenance_at,product_id,serial_number,status,updated_at,updated_by'));
+        $this->assertKeys(EquipmentUnitResource::class, EquipmentUnit::factory()->create(), explode(',', 'cajon_id,code,codigo_activo,created_at,created_by,id,last_maintenance_at,next_maintenance_at,parent_unit_id,product_id,serial_number,status,updated_at,updated_by'));
     }
 
     public function test_incident_report_resource(): void

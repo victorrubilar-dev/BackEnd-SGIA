@@ -162,8 +162,6 @@ class InvoiceIntakeController extends Controller
             $request->user()->id,
             $purchaseId,
             $request->validated('annual_budget_id'),
-            $request->boolean('allow_over_budget'),
-            $request->user()->role === User::ROLE_DIRECTOR,
             $request->has('without_purchase') ? $request->boolean('without_purchase') : null,
         );
 

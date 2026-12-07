@@ -29,7 +29,6 @@ class ConfirmInvoiceIntakeRequest extends FormRequest
             // Factura directa: descuenta del presupuesto sin OC, aunque el presupuesto tenga OC pendientes. Si no viene, se usa la del borrador.
             'without_purchase' => ['sometimes', 'boolean'],
             // Solo lo honra DIR-01; otro rol recibe 403 si hay exceso.
-            'allow_over_budget' => ['sometimes', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],

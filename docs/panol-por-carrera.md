@@ -32,7 +32,7 @@ Tres áreas, cada una con su pañol (los nombres de pañol son provisionales en 
 
 - `careers.area`: una de `Career::AREAS`. `careers.code`: 2 o 3 letras (`CHECK` en `careers` y `code_sequences`); al guardar una carrera con código se crean sus secuenciadores (`EQP-IAR-000001`).
 - `CareerSeeder` (catálogo base, también en producción) crea las que faltan; las existentes conservan su nombre (los usuarios la nombran en `users.area`) y solo completan `area`.
-- `SedeTemucoSeeder` (demostración) asigna el pañol de cada área a sus carreras y crea pañolero y director por área: `panol.automatizacion@`, `director.automatizacion@`, `panol.diseno@`, `director.diseno@` (`Admin1234!`); `director@` queda con las 6 carreras de Informática. Los niveles de las carreras nuevas son aproximados.
+- `DemoSeeder` (demostración; antes `SedeTemucoSeeder`) asigna el pañol de cada área a sus carreras y crea pañolero y director por área: `panol.automatizacion@`, `director.automatizacion@`, `panol.diseno@`, `director.diseno@` (`Admin1234!`); `director@` queda con las 6 carreras de Informática. Los niveles de las carreras nuevas son aproximados.
 
 ## Modelo
 
@@ -95,7 +95,7 @@ Actualizar `ENDPOINTS.md`, `TASKS/front-end.md` y `ResourceContractTest`.
 
 ## Datos de demostración
 
-- `SedeTemucoSeeder`: salas de clases y laboratorios de otras áreas sin pañol y sin mobiliario (se quitan pupitres, escritorios, pizarras y proyectores de techo); los laboratorios de Informática y Automatización conservan su pañol y equipos.
+- `DemoSeeder`: salas de clases y laboratorios de otras áreas sin pañol y sin mobiliario (se quitan pupitres, escritorios, pizarras y proyectores de techo); los laboratorios de Informática y Automatización conservan su pañol y equipos.
 - Pañol sugerido por carrera: el de su área (§ Carreras y áreas).
 
 ## Desglose del trabajo

@@ -63,7 +63,7 @@ Modelo `Student` (`TASKS/Equipos.md`, fase 5).
 - [x] La cola `GET /api/loans/pending` de `PAN-01` muestra solo su pañol; `AD-01` ve todas (`LoanRemoteRequestTest`).
 - [x] `GET /api/careers` de solo lectura para `PRO-01`; `GET /api/locations?storeroom_id=` (`LoanRemoteRequestTest`, `CareerManagementTest`).
 - [x] `LoanResource` suma `storeroom`, `location`, `start_time`, `end_time` y `teacher` (`ResourceContractTest`).
-- [x] Las unidades quedan `prestado` desde la aprobación y `sgia:release-expired-loans` (cada 5 min) las devuelve a `disponible` al llegar `loan_date` + `end_time` (hora de Chile) si el pañol no registró la devolución; el préstamo queda con `returned_at` y una nota. No hay reserva por horario futuro: la disponibilidad es el estado actual (`ReleaseExpiredLoansTest`).
+- [x] Reserva por horario con margen de 30 minutos (`docs/reserva-por-horario.md`): aprobar reserva las unidades para el horario (siguen `disponible`), entregar las pasa a `prestado` y cambia las que aún no vuelven; el presencial no se lleva una unidad reservada para una clase que empieza dentro del margen. Ya no hay liberación automática al terminar el horario: la unidad sigue `prestado` hasta registrar la devolución (`LoanReservationTest`).
 
 ### Disponibilidad por pañol en el panel del profesor (plan en `docs/disponibilidad-por-panol.md`)
 El panel muestra `quantity` (todos los pañoles), pero la solicitud valida solo el pañol elegido: puede mostrar 8 existencias y rechazar con "hay 0 disponibles".

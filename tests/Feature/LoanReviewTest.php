@@ -199,17 +199,46 @@ class LoanReviewTest extends TestCase
         }
     }
 
-    public function test_review_rejects_a_loan_that_is_not_pending(): void
+    public function test_review_rejects_a_loan_that_is_not_pending_nor_approved(): void
     {
         $product = $this->unitProduct();
         $this->units($product);
         [$loan] = $this->loan($product, 1);
         $this->postJson("/api/loans/{$loan->id}/approve")->assertOk();
+        $this->postJson("/api/loans/{$loan->id}/deliver")->assertOk();
 
         $this->getJson("/api/loans/{$loan->id}/review")
             ->assertStatus(422)
             ->assertJsonValidationErrors('status')
-            ->assertJsonPath('current_status', 'en_proceso');
+            ->assertJsonPath('current_status', 'procesado');
+    }
+
+    public function test_review_of_an_approved_loan_proposes_its_units_and_deliver_can_swap_them(): void
+    {
+        $product = $this->unitProduct();
+        $units = $this->units($product, 3);
+        [$loan, $item] = $this->loan($product, 1);
+        $supply = Product::factory()->create(['type' => Product::TYPE_SUPPLY, 'quantity' => 2]);
+        $this->item($loan, $supply, 2);
+        $this->approve($loan, $item, [$units[1]->id])->assertOk();
+
+        $response = $this->getJson("/api/loans/{$loan->id}/review")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'en_proceso')
+            ->assertJsonPath('data.can_approve', true)
+            ->assertJsonPath('data.items.0.suggested_units.0.id', $units[1]->id)
+            ->assertJsonCount(3, 'data.items.0.available_units')
+            // El insumo ya se descontó al aprobar: no se reporta faltante.
+            ->assertJsonPath('data.items.1.shortage', 0);
+
+        $this->assertEqualsCanonicalizing($units->pluck('id')->all(), array_column($response->json('data.items.0.available_units'), 'id'));
+
+        $this->postJson("/api/loans/{$loan->id}/deliver", ['items' => [['item_id' => $item->id, 'unit_ids' => [$units[2]->id]]]])
+            ->assertOk()
+            ->assertJsonPath('loan.status', 'procesado');
+
+        $this->assertSame([$units[2]->id], $item->units()->pluck('equipment_units.id')->all());
+        $this->assertSame('disponible', $units[1]->fresh()->status);
     }
 
     public function test_approve_assigns_the_chosen_units(): void
@@ -223,9 +252,10 @@ class LoanReviewTest extends TestCase
             ->assertJsonPath('loan.status', 'en_proceso')
             ->assertJsonStructure(['message', 'allowed_transitions', 'loan' => ['items' => [['units' => [['cajon', 'location']]]]]]);
 
-        $this->assertSame(['disponible', 'prestado', 'prestado'], $units->map(fn ($u) => $u->fresh()->status)->all());
+        // Aprobar solo reserva para el horario: las unidades siguen en el pañol hasta la entrega.
+        $this->assertSame(['disponible', 'disponible', 'disponible'], $units->map(fn ($u) => $u->fresh()->status)->all());
         $this->assertEqualsCanonicalizing([$units[1]->id, $units[2]->id], $item->units()->pluck('equipment_units.id')->all());
-        $this->assertSame(1, $product->fresh()->quantity);
+        $this->assertSame(3, $product->fresh()->quantity);
     }
 
     public function test_approve_assigns_chosen_units_before_the_automatic_ones(): void

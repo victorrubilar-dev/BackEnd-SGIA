@@ -94,6 +94,21 @@ class ProductImportTest extends TestCase
         $this->assertSame([4, 7], [$supply->fresh()->quantity, $supply->fresh()->stock_minimo]);
     }
 
+    public function test_asset_code_goes_to_equipment_units_and_not_to_supplies(): void
+    {
+        $this->postJson('/api/products/import', ['rows' => [
+            $this->row(2, ['name' => 'Router Import', 'type' => 'equipo', 'quantity' => '1', 'location' => 'Sala Import', 'cajon' => 'imp-1', 'codigo_activo' => 'af-imp']),
+            $this->row(3, ['name' => 'Cable Import', 'type' => 'insumo', 'quantity' => '5', 'codigo_activo' => 'AF-IMP-2']),
+        ]])->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('errors.0.row', 3);
+
+        $router = Product::where('name', 'Router Import')->firstOrFail();
+        $this->assertNull($router->codigo_activo);
+        $this->assertSame('AF-IMP', $router->units()->first()->codigo_activo);
+        $this->assertDatabaseMissing('products', ['name' => 'Cable Import']);
+    }
+
     public function test_only_warehouse_and_director_can_import(): void
     {
         Sanctum::actingAs(User::factory()->create(['role' => User::ROLE_TEACHER]));

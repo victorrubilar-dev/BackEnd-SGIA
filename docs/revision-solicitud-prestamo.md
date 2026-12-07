@@ -13,11 +13,11 @@ Especificación del paso de revisión que hace el pañol (`PAN-01`, `AD-01`) ant
 | 5 | Si lo desea, el pañol pulsa **Cambiar elementos** en un producto y escanea las unidades que entrega, tantas como la cantidad solicitada. | Pantalla de revisión + `POST /api/loans/{id}/approve` con `items` (nuevo) |
 | 6 | Cada unidad muestra su ubicación: sala y cajón. | `location` y `cajon` en cada unidad (nuevo en la revisión) |
 
-La revisión no reserva nada: las unidades pasan a `prestado` recién al aprobar. Por eso otra operación puede tomar una unidad propuesta entre la revisión y la aprobación; en ese caso `approve` responde `422` y el frontend vuelve a pedir la revisión.
+La revisión no reserva nada: las unidades se reservan para el horario al aprobar y pasan a `prestado` al entregar (`docs/reserva-por-horario.md`). Por eso otra operación puede tomar una unidad propuesta entre la revisión y la aprobación; en ese caso `approve` responde `422` y el frontend vuelve a pedir la revisión.
 
 ## `GET /api/loans/{id}/review`
 
-Roles y autorización: los mismos de `POST /api/loans/{id}/approve` (`LoanPolicy::approve`): `AD-01` y el `PAN-01` del pañol del préstamo; un `PAN-01` de otro pañol recibe `403`. Solo para préstamos en estado `pendiente`; en otro estado responde igual que `approve` ante una transición inválida: `422` con `errors.status`, `current_status`, `attempted_status` y `allowed_transitions`.
+Roles y autorización: los mismos de `POST /api/loans/{id}/approve` (`LoanPolicy::approve`): `AD-01` y el `PAN-01` del pañol del préstamo; un `PAN-01` de otro pañol recibe `403`. Para préstamos en estado `pendiente` y, antes de entregarlos, `en_proceso` (ver «Revisión antes de entregar»); en otro estado responde igual que `approve` ante una transición inválida: `422` con `errors.status`, `current_status`, `attempted_status` y `allowed_transitions`.
 
 ```json
 {
@@ -102,6 +102,18 @@ Cuerpo opcional, retrocompatible:
 Todo ocurre en una transacción: ante un `422` el préstamo sigue `pendiente` y ninguna unidad cambia de estado. Las unidades elegidas se reservan antes de la asignación automática de los demás ítems. La respuesta conserva su forma: `{ message, allowed_transitions, loan }`.
 
 La entrega (`POST /api/loans/{id}/deliver` con `items[].unit_ids`) no cambia y sigue permitiendo reemplazar una unidad que no se encontró.
+
+## Revisión antes de entregar (préstamos preparados)
+
+`GET /api/loans/{id}/review` también responde para un préstamo `en_proceso` (aprobado y preparado), con la misma forma:
+
+- `suggested_units`: las unidades ya asignadas al ítem que están en el pañol, completadas con otras disponibles si alguna aún no vuelve; esas van en `missing_units` (`docs/reserva-por-horario.md`).
+- `available_units`: las asignadas más las disponibles del pañol, para un cambio de último minuto.
+- `shortage`: en insumos `0` (se descontaron al aprobar); en equipos y maquetas, lo que falta si no hay suficientes unidades en el pañol.
+
+El cambio se envía en la entrega: `POST /api/loans/{id}/deliver` con `items[].unit_ids` (exactamente `quantity` por ítem). Las unidades que no se entregan se sueltan de la reserva; las entregadas pasan a `prestado`. Los insumos se entregan en la cantidad aprobada.
+
+En la web, **Préstamos preparados** (`/prestamos/preparados`) abre este mismo diálogo en modo entrega: muestra qué preparar y dónde, permite **Cambiar elementos** y **Entregar préstamo** envía todas las unidades visibles.
 
 ## Frontend
 

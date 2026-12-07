@@ -38,6 +38,7 @@ class LoanService
         private readonly StockAlertService $stockAlertService,
         private readonly EquipmentUnitService $equipmentUnits,
         private readonly MaintenanceRecordService $maintenance,
+        private readonly LoanReservations $reservations,
     ) {}
 
     /**
@@ -51,10 +52,15 @@ class LoanService
         // Cliente antiguo sin `storeroom_id`: pañol por defecto, como hace Loan al crearse.
         $storeroom = ! empty($validated['storeroom_id']) ? Storeroom::findOrFail($validated['storeroom_id']) : Storeroom::default();
 
-        // Disponibilidad: solo se compara con el stock actual (en equipos y maquetas, las unidades
-        // disponibles del pañol pedido), no con otras solicitudes ni con el rango horario. El stock
-        // se descuenta recién cuando el pañol aprueba (`approve`).
-        $this->assertItemsAvailable($items, $storeroom);
+        // Disponibilidad: en equipos y maquetas, las unidades del pañol libres en ese horario (con
+        // el margen de reserva); en insumos, el stock actual. No cuenta otras solicitudes pendientes:
+        // se reserva recién cuando el pañol aprueba (`approve`), que vuelve a validar.
+        $this->assertItemsAvailable($items, $storeroom, $this->reservations->window(
+            $validated['loan_date'],
+            $validated['start_time'] ?? null,
+            $validated['end_time'] ?? null,
+            $validated['due_date'] ?? null,
+        ));
 
         $location = ! empty($validated['location_id']) ? Location::find($validated['location_id']) : null;
         $start = $validated['start_time'] ?? null;
@@ -92,41 +98,62 @@ class LoanService
     }
 
     /**
-     * Datos de la revisión de una solicitud pendiente: carga en cada ítem la relación
-     * `availableUnits` con las unidades disponibles del pañol del préstamo. No reserva nada;
-     * las unidades cambian de estado recién al aprobar.
+     * Datos de la revisión de una solicitud pendiente o, antes de entregarla, de una aprobada
+     * (`en_proceso`): carga en cada ítem la relación `availableUnits`. Al aprobar, las unidades
+     * que se pueden reservar en el horario del préstamo (`LoanReservations::reservable`). Al
+     * entregar, las que están en el pañol y libres: primero las ya asignadas, que pasan a ser la
+     * propuesta; las asignadas que aún no vuelven al pañol van en `missingUnits` y la propuesta
+     * las cambia por otras. No reserva nada.
      *
-     * @throws InvalidLoanStatusTransition si la solicitud ya no se puede aprobar
+     * @throws InvalidLoanStatusTransition si la solicitud ya no se puede aprobar ni entregar
      */
     public function review(Loan $loan): Loan
     {
-        if (! LoanStateMachine::canTransition($loan->status, LoanStateMachine::STATUS_IN_PROGRESS)) {
+        $delivering = $loan->status === LoanStateMachine::STATUS_IN_PROGRESS;
+
+        if (! $delivering && ! LoanStateMachine::canTransition($loan->status, LoanStateMachine::STATUS_IN_PROGRESS)) {
             throw new InvalidLoanStatusTransition($loan->status, LoanStateMachine::STATUS_IN_PROGRESS);
         }
 
         $items = LoanItem::where('loan_id', $loan->id)
-            ->with(['product.location', 'product.cajon.location'])
+            ->with(['product.location', 'product.cajon.location', ...($delivering ? ['units.cajon.location'] : [])])
             ->orderBy('id')
             ->get();
 
-        $unitsByProduct = EquipmentUnit::whereIn('product_id', $items->pluck('product_id')->filter())
-            ->where('status', EquipmentUnit::STATUS_AVAILABLE)
-            ->inStoreroom($loan->storeroom_id)
-            ->with('cajon.location')
-            ->orderBy('id')
-            ->get()
-            ->groupBy('product_id');
+        [$from, $to] = $this->reservations->loanWindow($loan);
+        $productIds = $items->filter(fn (LoanItem $item) => $item->product?->hasUnits())->pluck('product_id')->unique()->values()->all();
+        $pool = $delivering
+            ? $this->reservations->deliverable($productIds, $loan->storeroom_id, $from, $to, $loan->id)
+            : $this->reservations->reservable($productIds, $loan->storeroom_id, $from, $to, $loan->id);
+        $unitsByProduct = $productIds === [] ? collect() : $pool->with('cajon.location')->get()->groupBy('product_id');
 
         foreach ($items as $item) {
-            $item->setRelation('availableUnits', $unitsByProduct->get($item->product_id, new EloquentCollection));
+            if (! in_array($item->product_id, $productIds, true)) {
+                $item->setRelation('availableUnits', new EloquentCollection);
+
+                continue;
+            }
+
+            $available = $unitsByProduct->get($item->product_id, new EloquentCollection);
+
+            if ($delivering) {
+                $assigned = $item->units->sortBy('id')->values();
+                $ready = $assigned->filter(fn (EquipmentUnit $unit) => $available->contains('id', $unit->id));
+                $item->setRelation('missingUnits', $assigned->reject(fn (EquipmentUnit $unit) => $ready->contains('id', $unit->id))->values());
+                // Las asignadas que están en el pañol primero: `suggested_units` toma las primeras `quantity`.
+                $available = $ready->concat($available->reject(fn (EquipmentUnit $unit) => $ready->contains('id', $unit->id)))->values();
+            }
+
+            $item->setRelation('availableUnits', $available);
         }
 
         return $loan->load('storeroom')->setRelation('items', $items);
     }
 
     /**
-     * Aprueba la solicitud remota: descuenta el stock de cada producto,
-     * deja el préstamo `en_proceso` y notifica al solicitante (REQ-10).
+     * Aprueba la solicitud remota: descuenta el stock de los insumos, reserva las unidades de
+     * equipos y maquetas para el horario del préstamo (siguen en su estado: pasan a `prestado` al
+     * entregar), deja el préstamo `en_proceso` y notifica al solicitante (REQ-10).
      *
      * `$assignments` (`[['item_id' => 1, 'unit_ids' => [..]]]`) indica las unidades elegidas por
      * el pañol en la revisión; los ítems no indicados se asignan automáticamente.
@@ -203,6 +230,7 @@ class LoanService
 
             $loan->load('items.product');
             $storeroom = Storeroom::findOrFail($loan->storeroom_id);
+            $chosen = [];
 
             foreach ($assignments as $index => $assignment) {
                 $item = $loan->items->firstWhere('id', (int) $assignment['item_id']);
@@ -213,7 +241,17 @@ class LoanService
                     ]);
                 }
 
-                $this->replaceUnits($item, $storeroom, array_map('intval', $assignment['unit_ids']), $index);
+                $chosen[$item->id] = [$index, array_map('intval', $assignment['unit_ids'])];
+            }
+
+            // Toda unidad entregada debe estar en el pañol, también las reservadas sin cambio.
+            foreach ($loan->items as $item) {
+                if (! $item->product?->hasUnits()) {
+                    continue;
+                }
+
+                [$index, $unitIds] = $chosen[$item->id] ?? [null, $item->units()->pluck('equipment_units.id')->all()];
+                $this->replaceUnits($loan, $item, $storeroom, $unitIds, $index);
             }
 
             $loan->items()->update(['delivered_quantity' => DB::raw('quantity')]);
@@ -246,7 +284,9 @@ class LoanService
         $storeroomId = $validated['storeroom_id'] ?? $operator->storeroom_id;
         $storeroom = $storeroomId ? Storeroom::findOrFail($storeroomId) : Storeroom::default();
 
-        $this->assertItemsAvailable($items, $storeroom);
+        // Se entrega ahora: no puede salir una unidad reservada para una clase que empieza dentro del margen.
+        $now = now();
+        $this->assertItemsAvailable($items, $storeroom, [$now, $now], deliverNow: true);
 
         return DB::transaction(function () use ($validated, $operator, $items, $storeroom) {
             $student = $this->resolveStudent($validated);
@@ -321,6 +361,7 @@ class LoanService
     private function deductStock(Loan $loan, array $requestedUnits = [], bool $delivered = false, array $skipItemIds = []): void
     {
         $storeroom = Storeroom::findOrFail($loan->storeroom_id);
+        $window = $delivered ? [now(), now()] : $this->reservations->loanWindow($loan);
 
         foreach ($loan->items->whereNotIn('id', $skipItemIds) as $item) {
             if ($item->product_id === null) {
@@ -336,7 +377,7 @@ class LoanService
             }
 
             if ($peek->hasUnits()) {
-                $this->assignUnits($item, $peek, $storeroom, $requestedUnits[$item->id] ?? null, $delivered);
+                $this->assignUnits($loan, $item, $peek, $storeroom, $window, $requestedUnits[$item->id] ?? null, $delivered);
 
                 continue;
             }
@@ -387,7 +428,7 @@ class LoanService
                 ]);
             }
 
-            $this->assignUnits($item, $product, $storeroom, $assignment['unit_ids'], false, "items.{$index}.unit_ids");
+            $this->assignUnits($loan, $item, $product, $storeroom, $this->reservations->loanWindow($loan), $assignment['unit_ids'], false, "items.{$index}.unit_ids");
             $assignedItemIds[] = $item->id;
         }
 
@@ -395,19 +436,26 @@ class LoanService
     }
 
     /**
-     * Pasa a `prestado` las unidades del ítem y las vincula en `loan_item_units`. Solo toma
-     * unidades guardadas en el pañol del préstamo.
+     * Vincula las unidades del ítem en `loan_item_units`. Al aprobar las reserva para el horario
+     * del préstamo (`LoanReservations::reservable`, el estado no cambia); en el presencial
+     * (`$delivered`) toma unidades del pañol libres ahora y las pasa a `prestado`.
      *
+     * @param  array{0: CarbonInterface, 1: CarbonInterface}  $window
      * @param  array<int, int>|null  $unitIds
      *
      * @throws ValidationException
      */
-    private function assignUnits(LoanItem $item, Product $product, Storeroom $storeroom, ?array $unitIds, bool $delivered, string $errorKey = 'items'): void
+    private function assignUnits(Loan $loan, LoanItem $item, Product $product, Storeroom $storeroom, array $window, ?array $unitIds, bool $delivered, string $errorKey = 'items'): void
     {
-        $available = EquipmentUnit::where('product_id', $product->id)
-            ->where('status', EquipmentUnit::STATUS_AVAILABLE)
-            ->inStoreroom($storeroom->id)
-            ->orderBy('id');
+        [$from, $to] = $window;
+        $available = ($delivered
+            ? $this->reservations->deliverable([$product->id], $storeroom->id, $from, $to)
+            : $this->reservations->reservable([$product->id], $storeroom->id, $from, $to))
+            // Lo ya asignado a otro ítem del mismo préstamo no se repite (aún no cuenta como reserva).
+            ->whereNotIn('id', DB::table('loan_item_units')
+                ->join('loan_items', 'loan_items.id', '=', 'loan_item_units.loan_item_id')
+                ->where('loan_items.loan_id', $loan->id)
+                ->select('loan_item_units.equipment_unit_id'));
 
         if ($unitIds) {
             $unitIds = array_values(array_unique(array_map('intval', $unitIds)));
@@ -422,7 +470,7 @@ class LoanService
 
             if ($units->count() !== count($unitIds)) {
                 throw ValidationException::withMessages([
-                    $errorKey => "Alguna de las unidades indicadas para \"{$product->name}\" no existe, no pertenece al producto, no está disponible o no está en {$storeroom->name}.",
+                    $errorKey => "Alguna de las unidades indicadas para \"{$product->name}\" no existe, no pertenece al producto, no está en {$storeroom->name} o está reservada para otra clase en ese horario.",
                 ]);
             }
         } else {
@@ -430,66 +478,71 @@ class LoanService
 
             if ($units->count() < $item->quantity) {
                 throw ValidationException::withMessages([
-                    $errorKey => "Stock insuficiente para \"{$product->name}\" en {$storeroom->name}: "
-                        ."se requieren {$item->quantity} y hay {$units->count()} disponibles.",
+                    $errorKey => "Stock insuficiente para \"{$product->name}\" en {$storeroom->name} en ese horario: "
+                        ."se requieren {$item->quantity} y hay {$units->count()} libres.",
                 ]);
             }
         }
 
-        EquipmentUnit::whereIn('id', $units->pluck('id'))->update(['status' => EquipmentUnit::STATUS_ON_LOAN]);
         $item->units()->attach($units->pluck('id')->all());
         $item->forceFill(['delivered_quantity' => $delivered ? $item->quantity : 0])->save();
 
-        $this->equipmentUnits->syncProductCounters($product);
+        if ($delivered) {
+            EquipmentUnit::whereIn('id', $units->pluck('id'))->update(['status' => EquipmentUnit::STATUS_ON_LOAN]);
+            $this->equipmentUnits->syncProductCounters($product);
+        }
     }
 
     /**
-     * Sustituye las unidades asignadas a un ítem por las realmente entregadas, que deben
-     * estar en el pañol del préstamo.
+     * Entrega las unidades del ítem: deben estar en el pañol (`disponible`) y libres en el horario
+     * del préstamo. Las reservadas que no se entregan se sueltan (sin cambiar su estado) y las
+     * entregadas pasan a `prestado`.
      *
      * @param  array<int, int>  $unitIds
      *
      * @throws ValidationException
      */
-    private function replaceUnits(LoanItem $item, Storeroom $storeroom, array $unitIds, int $index): void
+    private function replaceUnits(Loan $loan, LoanItem $item, Storeroom $storeroom, array $unitIds, ?int $index): void
     {
         $unitIds = array_values(array_unique($unitIds));
+        $key = $index === null ? 'items' : "items.{$index}.unit_ids";
 
         if (count($unitIds) !== (int) $item->quantity) {
             throw ValidationException::withMessages([
-                "items.{$index}.unit_ids" => "Debes indicar exactamente {$item->quantity} unidad(es) para \"{$item->name}\".",
+                $key => "Debes indicar exactamente {$item->quantity} unidad(es) para \"{$item->name}\".",
+            ]);
+        }
+
+        [$from, $to] = $this->reservations->loanWindow($loan);
+        $ready = $this->reservations->deliverable([(int) $item->product_id], $storeroom->id, $from, $to, $loan->id)
+            ->whereIn('id', $unitIds)
+            ->lockForUpdate()
+            ->pluck('id')
+            ->all();
+        $missing = array_diff($unitIds, $ready);
+
+        if ($missing !== []) {
+            $codes = EquipmentUnit::whereIn('id', $missing)->orderBy('code')->pluck('code')->implode(', ');
+
+            throw ValidationException::withMessages([
+                $key => "No se pueden entregar {$codes} de \"{$item->name}\": no están en {$storeroom->name} (aún no se devuelven o cambiaron de estado) "
+                    .'o están reservadas para otra clase en ese horario. Cámbialas por otras unidades disponibles.',
             ]);
         }
 
         $current = $item->units()->pluck('equipment_units.id')->all();
-        $toTake = array_values(array_diff($unitIds, $current));
         $toRelease = array_values(array_diff($current, $unitIds));
-
-        if ($toTake !== []) {
-            $units = EquipmentUnit::whereIn('id', $toTake)
-                ->where('product_id', $item->product_id)
-                ->where('status', EquipmentUnit::STATUS_AVAILABLE)
-                ->inStoreroom($storeroom->id)
-                ->lockForUpdate()
-                ->get();
-
-            if ($units->count() !== count($toTake)) {
-                throw ValidationException::withMessages([
-                    "items.{$index}.unit_ids" => "Alguna de las unidades indicadas no existe, no pertenece al producto, no está disponible o no está en {$storeroom->name}.",
-                ]);
-            }
-        }
+        $toTake = array_values(array_diff($unitIds, $current));
 
         if ($toRelease !== []) {
-            EquipmentUnit::whereIn('id', $toRelease)->update(['status' => EquipmentUnit::STATUS_AVAILABLE]);
             $item->units()->detach($toRelease);
         }
 
         if ($toTake !== []) {
-            EquipmentUnit::whereIn('id', $toTake)->update(['status' => EquipmentUnit::STATUS_ON_LOAN]);
             $item->units()->attach($toTake);
         }
 
+        EquipmentUnit::whereIn('id', $unitIds)->update(['status' => EquipmentUnit::STATUS_ON_LOAN]);
         $this->equipmentUnits->syncProductCounters(Product::findOrFail($item->product_id));
     }
 
@@ -560,15 +613,19 @@ class LoanService
 
     /**
      * Valida que cada producto exista, esté activo y tenga stock suficiente para la cantidad
-     * solicitada: en insumos, la cantidad del producto; en equipos y maquetas, las unidades
-     * `disponible` guardadas en el pañol del préstamo.
+     * solicitada: en insumos, la cantidad del producto; en equipos y maquetas, las unidades del
+     * pañol libres en `$window` (`LoanReservations`). Con `$deliverNow` (presencial) además deben
+     * estar en el pañol; si no, sirve una unidad que hoy está prestada y vuelve a tiempo.
      *
      * @param  array<int, array<string, mixed>>  $items
+     * @param  array{0: CarbonInterface, 1: CarbonInterface}  $window
      *
      * @throws ValidationException
      */
-    public function assertItemsAvailable(array $items, Storeroom $storeroom): void
+    public function assertItemsAvailable(array $items, Storeroom $storeroom, array $window, bool $deliverNow = false): void
     {
+        [$from, $to] = $window;
+
         foreach ($items as $index => $item) {
             $product = Product::find($item['product_id'] ?? 0);
 
@@ -599,9 +656,9 @@ class LoanService
             }
 
             $available = $product->hasUnits()
-                ? EquipmentUnit::where('product_id', $product->id)
-                    ->availableInStoreroom($storeroom->id)
-                    ->count()
+                ? ($deliverNow
+                    ? $this->reservations->deliverable([$product->id], $storeroom->id, $from, $to)
+                    : $this->reservations->reservable([$product->id], $storeroom->id, $from, $to))->count()
                 : (int) $product->quantity;
 
             if ($available < $requested) {
@@ -737,100 +794,6 @@ class LoanService
 
             return $loan->load(['items.product.cajon.location', 'items.product.location', 'items.units.cajon.location']);
         });
-    }
-
-    /**
-     * Libera automáticamente las unidades de los préstamos cuyo horario de término ya pasó.
-     *
-     * Las unidades quedan `prestado` desde la aprobación; al llegar `loan_date` + `end_time`
-     * (hora de Chile) y si el pañol no registró la devolución, vuelven a `disponible` y se
-     * devuelven como `bueno` con una nota. Los insumos no se tocan (se consumen). Si luego
-     * hay daño o pérdida, el pañol corrige el estado de la unidad.
-     *
-     * @return int unidades liberadas
-     */
-    public function releaseExpiredUnits(?CarbonInterface $now = null): int
-    {
-        $now = ($now ?? now())->copy()->setTimezone('America/Santiago');
-        $today = $now->toDateString();
-
-        $loans = Loan::query()
-            ->whereIn('status', [LoanStateMachine::STATUS_IN_PROGRESS, LoanStateMachine::STATUS_PROCESSED])
-            ->whereNull('returned_at')
-            ->whereNotNull('end_time')
-            ->where(fn ($q) => $q->where('loan_date', '<', $today)
-                ->orWhere(fn ($q) => $q->where('loan_date', $today)->where('end_time', '<=', $now->format('H:i:s'))))
-            ->whereHas('items.units', fn ($u) => $u->whereNull('loan_item_units.returned_at'))
-            ->pluck('id');
-
-        $released = 0;
-
-        foreach ($loans as $loanId) {
-            $released += DB::transaction(fn () => $this->releaseLoanUnits((int) $loanId));
-        }
-
-        return $released;
-    }
-
-    private function releaseLoanUnits(int $loanId): int
-    {
-        $loan = Loan::whereKey($loanId)->lockForUpdate()->first();
-
-        if ($loan === null || $loan->returned_at !== null) {
-            return 0;
-        }
-
-        $loan->load('items.product');
-        $released = 0;
-        $touched = [];
-
-        foreach ($loan->items as $item) {
-            $pending = DB::table('loan_item_units')
-                ->where('loan_item_id', $item->id)
-                ->whereNull('returned_at')
-                ->lockForUpdate()
-                ->pluck('equipment_unit_id')
-                ->all();
-
-            if ($pending === []) {
-                continue;
-            }
-
-            $released += EquipmentUnit::whereIn('id', $pending)
-                ->where('status', EquipmentUnit::STATUS_ON_LOAN)
-                ->update(['status' => EquipmentUnit::STATUS_AVAILABLE]);
-
-            DB::table('loan_item_units')
-                ->where('loan_item_id', $item->id)
-                ->whereIn('equipment_unit_id', $pending)
-                ->update(['returned_at' => now(), 'return_condition' => LoanItem::CONDITION_GOOD, 'updated_at' => now()]);
-
-            $returned = (int) $item->returned_quantity + count($pending);
-            $attributes = ['returned_quantity' => $returned];
-
-            if ($returned >= $item->quantity) {
-                $attributes += ['returned_at' => now(), 'return_condition' => $this->worstCondition($item)];
-            }
-
-            $item->forceFill($attributes)->save();
-
-            if ($item->product !== null) {
-                $touched[$item->product->id] = $item->product;
-            }
-        }
-
-        foreach ($touched as $product) {
-            $this->equipmentUnits->syncProductCounters($product);
-        }
-
-        if ($loan->items()->whereNull('returned_at')->doesntExist()) {
-            $loan->forceFill([
-                'returned_at' => now(),
-                'return_notes' => trim(($loan->return_notes ?? '').' Liberado automáticamente al finalizar el horario del préstamo.'),
-            ])->save();
-        }
-
-        return $released;
     }
 
     /**

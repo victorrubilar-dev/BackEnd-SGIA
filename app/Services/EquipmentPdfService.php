@@ -93,6 +93,9 @@ class EquipmentPdfService
         $unit->load([
             'product.category',
             'cajon.location.storeroom',
+            'parentUnit.product',
+            'components' => fn ($q) => $q->with('product')->orderBy('code'),
+            'supplyHistory' => fn ($q) => $q->with('product')->orderBy('created_at')->orderBy('id'),
             'loanItems.loan',
             'maintenanceRecords' => fn ($q) => $q->with('externalSupplier')->orderBy('started_at')->orderBy('id'),
             'maintenanceDocuments' => fn ($q) => $q->current()->orderBy('document_type'),

@@ -193,9 +193,9 @@ class InvoiceIntakeService
      *
      * @throws ValidationException
      */
-    public function confirm(InvoiceIntake $intake, string $documentNumber, array $items, int $userId, ?int $purchaseId = null, ?int $budgetId = null, bool $allowOverBudget = false, bool $canAuthorizeOver = false, ?bool $withoutPurchase = null): InvoiceIntake
+    public function confirm(InvoiceIntake $intake, string $documentNumber, array $items, int $userId, ?int $purchaseId = null, ?int $budgetId = null, ?bool $withoutPurchase = null): InvoiceIntake
     {
-        return DB::transaction(function () use ($intake, $documentNumber, $items, $userId, $purchaseId, $budgetId, $allowOverBudget, $canAuthorizeOver, $withoutPurchase) {
+        return DB::transaction(function () use ($intake, $documentNumber, $items, $userId, $purchaseId, $budgetId, $withoutPurchase) {
             $locked = $this->lockDraft($intake);
 
             // En el flujo normal todo lo facturado entra al inventario.
@@ -252,7 +252,7 @@ class InvoiceIntakeService
                 'status' => InvoiceIntake::STATUS_CONFIRMED,
             ]);
 
-            $this->settle($locked, $budget, $purchase, $documentNumber, $totalCents, $userId, $allowOverBudget, $canAuthorizeOver);
+            $this->settle($locked, $budget, $purchase, $documentNumber, $totalCents, $userId);
 
             return $locked;
         });
@@ -321,16 +321,16 @@ class InvoiceIntakeService
     /**
      * Con la factura ligada: libera la reserva de la orden, consume del presupuesto de la orden el
      * total facturado (queda en `annual_budget_id` para que la anulación lo reponga) y la deja `completa`.
-     * Si el total supera lo libre, `consume` lanza 422 (o 403 si pide autorizar quien no es DIR-01) y se revierte todo el ingreso.
+     * Si el total supera lo libre, `consume` lanza 422 y se revierte todo el ingreso.
      */
-    private function settle(InvoiceIntake $intake, ?AnnualBudget $budget, ?Purchase $purchase, string $documentNumber, int $totalCents, int $userId, bool $allowOver = false, bool $canAuthorizeOver = false): void
+    private function settle(InvoiceIntake $intake, ?AnnualBudget $budget, ?Purchase $purchase, string $documentNumber, int $totalCents, int $userId): void
     {
         if ($purchase !== null && $budget !== null) {
             $this->budgets->releaseReservation($budget, $purchase, $userId, $intake);
         }
 
         if ($budget !== null) {
-            $this->budgets->consume($budget, $totalCents / 100, $intake, $userId, $purchase, $allowOver, $canAuthorizeOver);
+            $this->budgets->consume($budget, $totalCents / 100, $intake, $userId, $purchase);
         }
 
         if ($purchase === null) {

@@ -16,7 +16,7 @@
 | 1 | Nuevo estado **`lleno`** (booleano, `false` por defecto) en `cajones`. Lo marca una persona; no se calcula a partir del contenido (no hay capacidad por cajón). |
 | 2 | Se marca y desmarca con el `PATCH /api/cajones/{id}` existente (`{"lleno": true}`); mismos roles que editar un cajón: `DIR-01` y `PAN-01`. `AD-01` y `PRO-01` solo lo ven. |
 | 3 | Es **informativo**: no bloquea asignar productos ni unidades al cajón, ni la devolución con escaneo. |
-| 4 | El mapa pinta la celda del cajón lleno en **azul suave** (token `info`: `--info-bg` de fondo y `--info` en el borde), el mismo azul que «prestado» en los badges. El burdeo queda para la búsqueda y el rojo para el stock crítico. |
+| 4 | El mapa pinta la celda del cajón lleno en **ámbar** (token `warn`: `--warn` al 30 % de fondo y en el borde), el color de «sin espacio»; el azul queda para «prestado» en los badges (dic 2026: antes era azul `info` y casi no se veía en modo oscuro). El burdeo queda para la búsqueda y el rojo para el stock crítico. |
 | 5 | Se marca **desde la lista de cajones** de Ubicaciones (botón por cajón) y **desde el mapa** (pop-up del estante, botón por cajón). |
 | 6 | Quién y cuándo: `updated_by`/`updated_at` del cajón (no se agrega historial propio). |
 
@@ -54,8 +54,8 @@ Ejemplo de `estante.cajones[]`:
 
 - `packages/types`: `lleno` en `CajonEntity`, `EstanteCajonResumen`, `EstanteContenidoCajon` y en `UpdateCajonPayload`/`CreateCajonPayload`.
 - `packages/api-client`: `useUpdateCajon` invalida también el contenido de estantes (`['estantes']`) para que el pop-up se refresque; el mapa ya cuelga de `['locations']`.
-- **Mapa** (`estante-shape.tsx`): celda del cajón lleno con `fill-info-bg` y borde `stroke-info`; el `aria-label` del estante suma «N cajones llenos». Leyenda corta bajo el mapa si hay alguno.
-- **Pop-up del estante** (`estante-contenido-dialog.tsx`): badge «Lleno» (tono `loaned`, azul) por cajón y, para editores, botón «Marcar lleno» / «Quitar lleno».
+- **Mapa** (`estante-shape.tsx`): celda del cajón lleno con `fill-warn/30` y borde `stroke-warn`; el `aria-label` del estante suma «N cajones llenos». Leyenda corta bajo el mapa si hay alguno.
+- **Pop-up del estante** (`estante-contenido-dialog.tsx`): badge «Lleno» (tono `warning`, ámbar) por cajón y, para editores, botón «Marcar lleno» / «Quitar lleno».
 - **Ubicaciones** (`ubicaciones-page.tsx`): badge «Lleno» y botón de ícono (junto a imprimir y eliminar) para alternar en cada cajón de la lista.
 - El botón es `CajonLlenoButton` (`features/mapa-salas/components/`), con permiso `markCajonFull` (`DIR-01`, `PAN-01`) en `features/auth/types/roles.ts`.
 - Errores con `apiErrorToMessage`; aviso con el toast existente.

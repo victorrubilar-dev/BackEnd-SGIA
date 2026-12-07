@@ -8,6 +8,7 @@ use App\Models\EquipmentUnit;
 use App\Models\Location;
 use App\Models\MaintenanceRecord;
 use App\Models\Product;
+use App\Models\ScaleModelSupply;
 use App\Models\Storeroom;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -114,6 +115,18 @@ class EquipmentUnitService
                 ]);
             }
 
+            if ($from === EquipmentUnit::STATUS_IN_SCALE_MODEL || $to === EquipmentUnit::STATUS_IN_SCALE_MODEL) {
+                throw ValidationException::withMessages([
+                    'status' => 'El equipo está montado en una maqueta; quítalo de la maqueta para cambiar su estado.',
+                ]);
+            }
+
+            if ($to === EquipmentUnit::STATUS_WRITTEN_OFF && ($locked->components()->exists() || $locked->supplies()->exists())) {
+                throw ValidationException::withMessages([
+                    'status' => 'La maqueta tiene equipos o insumos; quítalos antes de darla de baja.',
+                ]);
+            }
+
             if (! $fromLoan && ! $fromMaintenance && $locked->maintenanceRecords()->where('status', MaintenanceRecord::STATUS_IN_PROGRESS)->exists()) {
                 throw ValidationException::withMessages([
                     'status' => 'La unidad tiene una mantención en curso; finalízala o anúlala para cambiar su estado.',
@@ -131,6 +144,145 @@ class EquipmentUnitService
 
             return $unit;
         });
+    }
+
+    /**
+     * Monta unidades de equipo `disponible` en una unidad de maqueta: quedan `en_maqueta`, en el
+     * cajón de la maqueta y fuera del stock prestable de su producto.
+     *
+     * @param  array<int, int>  $unitIds
+     */
+    public function attachComponents(EquipmentUnit $scaleModel, array $unitIds, ?int $userId): void
+    {
+        DB::transaction(function () use ($scaleModel, $unitIds, $userId) {
+            $parent = $this->lockScaleModel($scaleModel, 'unit_ids');
+
+            $components = EquipmentUnit::with('product')->whereKey($unitIds)->lockForUpdate()->get();
+
+            foreach ($components as $unit) {
+                if ($unit->product->type !== Product::TYPE_EQUIPMENT) {
+                    throw ValidationException::withMessages(['unit_ids' => "La unidad {$unit->code} no es un equipo."]);
+                }
+
+                if ($unit->status !== EquipmentUnit::STATUS_AVAILABLE || $unit->parent_unit_id !== null) {
+                    throw ValidationException::withMessages(['unit_ids' => "La unidad {$unit->code} no está disponible."]);
+                }
+            }
+
+            foreach ($components as $unit) {
+                $unit->forceFill([
+                    'parent_unit_id' => $parent->id,
+                    'status' => EquipmentUnit::STATUS_IN_SCALE_MODEL,
+                    'cajon_id' => $parent->cajon_id,
+                    'updated_by' => $userId,
+                ])->save();
+            }
+
+            $components->pluck('product')->unique('id')->each(fn (Product $product) => $this->syncProductCounters($product));
+        });
+    }
+
+    /**
+     * Quita un equipo de la maqueta: vuelve a `disponible` en el cajón de la maqueta.
+     */
+    public function detachComponent(EquipmentUnit $scaleModel, EquipmentUnit $component, ?int $userId): void
+    {
+        DB::transaction(function () use ($scaleModel, $component, $userId) {
+            $locked = EquipmentUnit::whereKey($component->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->parent_unit_id !== $scaleModel->id) {
+                throw ValidationException::withMessages(['component' => 'La unidad no está montada en esta maqueta.']);
+            }
+
+            $locked->forceFill([
+                'parent_unit_id' => null,
+                'status' => EquipmentUnit::STATUS_AVAILABLE,
+                'updated_by' => $userId,
+            ])->save();
+
+            $this->syncProductCounters(Product::findOrFail($locked->product_id));
+        });
+    }
+
+    /**
+     * Usa `$quantity` de un insumo activo en una unidad de maqueta: se descuenta de su stock. Si el insumo ya
+     * está en la maqueta, suma a esa fila.
+     */
+    public function attachSupply(EquipmentUnit $scaleModel, int $productId, int $quantity, ?int $userId): ScaleModelSupply
+    {
+        return DB::transaction(function () use ($scaleModel, $productId, $quantity, $userId) {
+            $parent = $this->lockScaleModel($scaleModel, 'product_id');
+            $supply = Product::whereKey($productId)->lockForUpdate()->firstOrFail();
+
+            if ($supply->type !== Product::TYPE_SUPPLY || ! $supply->is_active) {
+                throw ValidationException::withMessages(['product_id' => "«{$supply->name}» no es un insumo activo."]);
+            }
+
+            if ($supply->quantity < $quantity) {
+                throw ValidationException::withMessages(['quantity' => "Solo hay {$supply->quantity} de «{$supply->name}» en stock."]);
+            }
+
+            $supply->forceFill(['quantity' => $supply->quantity - $quantity, 'updated_by' => $userId])->save();
+            $this->stockAlerts->checkStock($supply);
+
+            $row = ScaleModelSupply::where('equipment_unit_id', $parent->id)->where('product_id', $supply->id)
+                ->whereNull('removed_at')->lockForUpdate()->first();
+
+            if ($row) {
+                $row->forceFill(['quantity' => $row->quantity + $quantity, 'updated_by' => $userId])->save();
+
+                return $row;
+            }
+
+            return ScaleModelSupply::create([
+                'equipment_unit_id' => $parent->id,
+                'product_id' => $supply->id,
+                'quantity' => $quantity,
+                'created_by' => $userId,
+                'updated_by' => $userId,
+            ]);
+        });
+    }
+
+    /**
+     * Quita un insumo de la maqueta. `devuelto`: la cantidad vuelve al stock; `gastado`: se consumió y el stock no
+     * cambia. La fila queda con `removed_at` y `removal_outcome` (historial).
+     */
+    public function detachSupply(EquipmentUnit $scaleModel, ScaleModelSupply $supply, string $outcome, ?int $userId): void
+    {
+        DB::transaction(function () use ($scaleModel, $supply, $outcome, $userId) {
+            $row = ScaleModelSupply::whereKey($supply->id)->lockForUpdate()->firstOrFail();
+
+            if ($row->equipment_unit_id !== $scaleModel->id || $row->removed_at !== null) {
+                throw ValidationException::withMessages(['supply' => 'El insumo no está en esta maqueta.']);
+            }
+
+            $row->forceFill(['removed_at' => now(), 'removal_outcome' => $outcome, 'updated_by' => $userId])->save();
+
+            if ($outcome === ScaleModelSupply::OUTCOME_RETURNED) {
+                $product = Product::whereKey($row->product_id)->lockForUpdate()->firstOrFail();
+                $product->forceFill(['quantity' => $product->quantity + $row->quantity, 'updated_by' => $userId])->save();
+                $this->stockAlerts->checkStock($product);
+            }
+        });
+    }
+
+    /**
+     * Bloquea la unidad de maqueta y valida que pueda recibir equipos o insumos.
+     */
+    private function lockScaleModel(EquipmentUnit $scaleModel, string $field): EquipmentUnit
+    {
+        $parent = EquipmentUnit::whereKey($scaleModel->id)->lockForUpdate()->firstOrFail();
+
+        if (Product::whereKey($parent->product_id)->value('type') !== Product::TYPE_SCALE_MODEL) {
+            throw ValidationException::withMessages([$field => 'Solo las unidades de maqueta llevan equipos e insumos.']);
+        }
+
+        if ($parent->status === EquipmentUnit::STATUS_WRITTEN_OFF) {
+            throw ValidationException::withMessages([$field => 'La maqueta está dada de baja.']);
+        }
+
+        return $parent;
     }
 
     /**
@@ -277,6 +429,10 @@ class EquipmentUnitService
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
+        }
+
+        if ($request->filled('product_type')) {
+            $query->whereHas('product', fn ($q) => $q->where('type', $request->string('product_type')));
         }
 
         if ($request->filled('cajon_id')) {

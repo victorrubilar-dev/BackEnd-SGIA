@@ -29,6 +29,7 @@ class EstanteController extends Controller
         EquipmentUnit::STATUS_AVAILABLE,
         EquipmentUnit::STATUS_ON_LOAN,
         EquipmentUnit::STATUS_IN_REPAIR,
+        EquipmentUnit::STATUS_IN_SCALE_MODEL,
     ];
 
     /**

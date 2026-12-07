@@ -16,6 +16,9 @@ final class PdfLabels
         'prestado' => 'En préstamo',
         'en_reparacion' => 'En reparación',
         'dado_de_baja' => 'Dado de baja',
+        'en_maqueta' => 'En maqueta',
+        'devuelto' => 'Devuelto al stock',
+        'gastado' => 'Gastado',
         'equipo' => 'Equipo',
         'insumo' => 'Insumo',
         'maqueta' => 'Maqueta',
@@ -61,9 +64,9 @@ final class PdfLabels
     ];
 
     private const TONES = [
-        'ok' => ['disponible', 'procesado', 'resuelto', 'reparado', 'bueno', 'finalizada', 'operativo', 'leve'],
-        'info' => ['prestado', 'en_revision', 'en_proceso', 'en_curso', 'reportado'],
-        'warn' => ['en_reparacion', 'pendiente', 'regular', 'media', 'mantencion'],
+        'ok' => ['disponible', 'devuelto', 'procesado', 'resuelto', 'reparado', 'bueno', 'finalizada', 'operativo', 'leve'],
+        'info' => ['prestado', 'en_maqueta', 'en_revision', 'en_proceso', 'en_curso', 'reportado'],
+        'warn' => ['en_reparacion', 'gastado', 'pendiente', 'regular', 'media', 'mantencion'],
         'danger' => ['rechazado', 'danado', 'extraviado', 'critica', 'dado_de_baja', 'atrasado', 'baja', 'falla'],
     ];
 

@@ -111,6 +111,36 @@ class QuotationReader
         ];
     }
 
+    /**
+     * Línea del documento donde aparece cada ítem (columna descripción de la tabla o, si no, línea de
+     * texto); null si no está o hay dos igual de parecidas.
+     *
+     * @param  Collection<int, PurchaseRequestItem>  $items
+     * @return array<int, string|null> por id de ítem
+     */
+    public function locate(string $text, Collection $items, ?OcrTable $table = null): array
+    {
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\R/u', $text) ?: [])));
+        $descriptions = array_map(fn (OcrRow $row) => $row->description, $table->rows ?? []);
+        [$usedRows, $usedLines, $found] = [[], [], []];
+
+        foreach ($items as $item) {
+            $name = $item->product->name;
+
+            if (($row = $this->bestLine($name, $descriptions, $usedRows)) !== null) {
+                $usedRows[] = $row;
+                $found[$item->id] = mb_substr($descriptions[$row], 0, 200);
+            } elseif (($index = $this->bestLine($name, $lines, $usedLines)) !== null) {
+                $usedLines[] = $index;
+                $found[$item->id] = mb_substr($lines[$index], 0, 200);
+            } else {
+                $found[$item->id] = null;
+            }
+        }
+
+        return $found;
+    }
+
     /** @return array{supplier_id: null, total: null, received_at: null, items: array{}, warnings: list<string>} */
     private function empty(string $warning): array
     {

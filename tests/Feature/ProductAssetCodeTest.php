@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\EquipmentUnit;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -12,7 +13,8 @@ use Tests\Concerns\ReadsXlsx;
 use Tests\TestCase;
 
 /**
- * Código de activo opcional de los insumos (`products.codigo_activo`).
+ * Código de activo: va en cada unidad de equipo o maqueta (también desde el alta); los insumos no llevan.
+ * `products.codigo_activo` queda solo con códigos antiguos de insumos (se pueden borrar).
  */
 class ProductAssetCodeTest extends TestCase
 {
@@ -47,51 +49,62 @@ class ProductAssetCodeTest extends TestCase
             ->assertJsonPath('data.codigo_activo', null);
     }
 
-    public function test_asset_code_is_stored_normalized_searchable_and_not_unique(): void
+    public function test_supplies_do_not_take_an_asset_code(): void
     {
-        $id = $this->postJson('/api/products', $this->supplyPayload(['codigo_activo' => ' af-90817 ']))
-            ->assertCreated()
-            ->assertJsonPath('data.codigo_activo', 'AF-90817')
-            ->json('data.id');
+        $this->postJson('/api/products', $this->supplyPayload(['codigo_activo' => 'AF-1']))
+            ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
 
-        $this->getJson('/api/products?search=af-90817')->assertOk()->assertJsonPath('data.0.id', $id);
-
-        $this->postJson('/api/products', $this->supplyPayload(['codigo_activo' => 'AF-90817']))->assertCreated();
-    }
-
-    public function test_asset_code_can_be_changed_cleared_and_left_untouched(): void
-    {
+        // Un código antiguo de insumo se puede borrar, no cambiar.
         $product = Product::factory()->create(['type' => Product::TYPE_SUPPLY, 'codigo_activo' => 'AF-1']);
-
         $this->patchJson("/api/products/{$product->id}", ['stock_minimo' => 2])
             ->assertOk()->assertJsonPath('data.codigo_activo', 'AF-1');
-        $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => 'af-2'])
-            ->assertOk()->assertJsonPath('data.codigo_activo', 'AF-2');
+        $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => 'AF-2'])
+            ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
         $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => ''])
             ->assertOk()->assertJsonPath('data.codigo_activo', null);
     }
 
-    public function test_asset_code_is_validated(): void
+    public function test_equipment_asset_code_goes_to_each_new_unit_normalized_and_searchable(): void
     {
-        $product = Product::factory()->create(['type' => Product::TYPE_SUPPLY]);
+        $id = $this->postJson('/api/products', [
+            ...$this->unitPayload(),
+            'name' => 'Notebook de prueba',
+            'type' => Product::TYPE_EQUIPMENT,
+            'quantity' => 2,
+            'codigo_activo' => ' af-90817 ',
+        ])->assertCreated()->assertJsonPath('data.codigo_activo', null)->json('data.id');
 
-        foreach (['AF 1', str_repeat('A', 31)] as $invalid) {
-            $this->postJson('/api/products', $this->supplyPayload(['codigo_activo' => $invalid]))
-                ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
-            $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => $invalid])
-                ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
-        }
+        $codes = EquipmentUnit::where('product_id', $id)->orderBy('id')->pluck('codigo_activo')->all();
+        $this->assertSame(['AF-90817-01', 'AF-90817-02'], $codes);
+        $this->getJson('/api/products?search=af-90817')->assertOk()->assertJsonPath('data.0.id', $id);
+
+        // En el producto no se edita: va en cada unidad.
+        $this->patchJson("/api/products/{$id}", ['codigo_activo' => 'AF-1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
     }
 
-    public function test_equipment_does_not_take_an_asset_code_on_the_product(): void
+    public function test_each_new_scale_model_can_take_its_own_asset_code(): void
     {
-        $product = Product::factory()->create(['type' => Product::TYPE_EQUIPMENT]);
+        $id = $this->postJson('/api/products', [
+            ...$this->unitPayload(),
+            'name' => 'Maqueta de prueba',
+            'type' => Product::TYPE_SCALE_MODEL,
+            'quantity' => 2,
+            'stock_minimo' => 0,
+            'units' => [['codigo_activo' => 'af-m1'], ['codigo_activo' => null]],
+        ])->assertCreated()->json('data.id');
 
-        $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => 'AF-1'])
-            ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
-        $this->postJson('/api/products', $this->supplyPayload(['type' => Product::TYPE_EQUIPMENT, 'quantity' => 0, 'codigo_activo' => 'AF-1']))
-            ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
-        $this->patchJson("/api/products/{$product->id}", ['codigo_activo' => null])->assertOk();
+        $this->assertSame(['AF-M1', null], EquipmentUnit::where('product_id', $id)->orderBy('id')->pluck('codigo_activo')->all());
+    }
+
+    public function test_asset_code_is_validated(): void
+    {
+        foreach (['AF 1', str_repeat('A', 31)] as $invalid) {
+            $this->postJson('/api/products', [...$this->unitPayload(), 'name' => 'Equipo', 'type' => 'equipo', 'quantity' => 1, 'codigo_activo' => $invalid])
+                ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
+            $this->postJson('/api/products', [...$this->unitPayload(), 'name' => 'Maqueta', 'type' => 'maqueta', 'quantity' => 1, 'units' => [['codigo_activo' => $invalid]]])
+                ->assertUnprocessable()->assertJsonValidationErrors('units.0.codigo_activo');
+        }
     }
 
     public function test_export_includes_the_asset_code(): void

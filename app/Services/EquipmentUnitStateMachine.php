@@ -11,6 +11,7 @@ use App\Models\EquipmentUnit;
  *  - prestado:      entregada en un préstamo; solo se cambia por préstamos/devoluciones.
  *  - en_reparacion: en taller o mantención.
  *  - dado_de_baja:  estado final.
+ *  - en_maqueta:    montada en una maqueta; solo entra y sale por /equipment-units/{id}/components.
  */
 class EquipmentUnitStateMachine
 {
@@ -23,6 +24,7 @@ class EquipmentUnitStateMachine
         EquipmentUnit::STATUS_ON_LOAN => [EquipmentUnit::STATUS_AVAILABLE, EquipmentUnit::STATUS_IN_REPAIR, EquipmentUnit::STATUS_WRITTEN_OFF],
         EquipmentUnit::STATUS_IN_REPAIR => [EquipmentUnit::STATUS_AVAILABLE, EquipmentUnit::STATUS_WRITTEN_OFF],
         EquipmentUnit::STATUS_WRITTEN_OFF => [],
+        EquipmentUnit::STATUS_IN_SCALE_MODEL => [],
     ];
 
     /** @return array<int, string> */

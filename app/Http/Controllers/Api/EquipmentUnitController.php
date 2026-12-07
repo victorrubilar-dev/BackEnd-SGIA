@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AttachEquipmentUnitComponentsRequest;
+use App\Http\Requests\AttachScaleModelSupplyRequest;
 use App\Http\Requests\Export\ExportEquipmentUnitsRequest;
+use App\Http\Requests\RemoveScaleModelSupplyRequest;
 use App\Http\Requests\StoreEquipmentUnitRequest;
 use App\Http\Requests\UpdateEquipmentUnitRequest;
 use App\Http\Requests\UpdateEquipmentUnitStatusRequest;
 use App\Http\Resources\EquipmentUnitResource;
 use App\Models\EquipmentUnit;
 use App\Models\Product;
+use App\Models\ScaleModelSupply;
 use App\Reports\EquipmentUnitsReport;
 use App\Reports\ReportExporter;
 use App\Services\BarcodeService;
@@ -27,7 +31,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 class EquipmentUnitController extends Controller
 {
     /** Relaciones de listado (evita N+1). */
-    private const LIST_RELATIONS = ['product', 'cajon.location.storeroom'];
+    private const LIST_RELATIONS = ['product', 'cajon.location.storeroom', 'parentUnit'];
 
     /**
      * GET /api/products/{product}/units
@@ -111,6 +115,11 @@ class EquipmentUnitController extends Controller
         DB::transaction(function () use ($request, $equipmentUnit, $units) {
             $equipmentUnit->update($request->safe()->except('codigo_activo') + ['updated_by' => $request->user()?->id]);
 
+            // Los equipos montados en una maqueta la siguen de cajón.
+            if ($equipmentUnit->wasChanged('cajon_id')) {
+                $equipmentUnit->components()->update(['cajon_id' => $equipmentUnit->cajon_id, 'updated_by' => $request->user()?->id]);
+            }
+
             // Solo si viene en la petición: omitirlo no lo toca.
             if ($request->has('codigo_activo')) {
                 $units->assignAssetCode($equipmentUnit, $request->validated('codigo_activo'));
@@ -141,11 +150,62 @@ class EquipmentUnitController extends Controller
             return $this->unprocessable('La unidad tiene préstamos, mantenciones o informes, o está prestada; dala de baja en su lugar.', 'equipment_unit');
         }
 
+        if ($equipmentUnit->parent_unit_id !== null || $equipmentUnit->components()->exists()
+            || ScaleModelSupply::where('equipment_unit_id', $equipmentUnit->id)->exists()) {
+            return $this->unprocessable('La unidad está montada en una maqueta o tiene (o tuvo) equipos o insumos; dala de baja en su lugar.', 'equipment_unit');
+        }
+
         $product = $equipmentUnit->product;
         $equipmentUnit->delete();
         $units->syncProductCounters($product);
 
         return response()->noContent();
+    }
+
+    /**
+     * Monta equipos disponibles en una unidad de maqueta.
+     * POST /api/equipment-units/{equipmentUnit}/components
+     */
+    public function attachComponents(AttachEquipmentUnitComponentsRequest $request, EquipmentUnit $equipmentUnit, EquipmentUnitService $units): EquipmentUnitResource
+    {
+        $units->attachComponents($equipmentUnit, $request->validated('unit_ids'), $request->user()?->id);
+
+        return new EquipmentUnitResource($this->loadDetail($equipmentUnit));
+    }
+
+    /**
+     * Quita un equipo de la maqueta; queda disponible en el cajón de la maqueta.
+     * DELETE /api/equipment-units/{equipmentUnit}/components/{component}
+     */
+    public function detachComponent(Request $request, EquipmentUnit $equipmentUnit, EquipmentUnit $component, EquipmentUnitService $units): EquipmentUnitResource
+    {
+        Gate::authorize('update', $equipmentUnit);
+
+        $units->detachComponent($equipmentUnit, $component, $request->user()?->id);
+
+        return new EquipmentUnitResource($this->loadDetail($equipmentUnit));
+    }
+
+    /**
+     * Usa un insumo en una unidad de maqueta (se descuenta de su stock).
+     * POST /api/equipment-units/{equipmentUnit}/supplies
+     */
+    public function attachSupply(AttachScaleModelSupplyRequest $request, EquipmentUnit $equipmentUnit, EquipmentUnitService $units): EquipmentUnitResource
+    {
+        $units->attachSupply($equipmentUnit, $request->integer('product_id'), $request->integer('quantity'), $request->user()?->id);
+
+        return new EquipmentUnitResource($this->loadDetail($equipmentUnit));
+    }
+
+    /**
+     * Quita un insumo de la maqueta: `outcome` devuelto (vuelve al stock) o gastado. No borra la fila.
+     * POST /api/equipment-units/{equipmentUnit}/supplies/{supply}/remove
+     */
+    public function detachSupply(RemoveScaleModelSupplyRequest $request, EquipmentUnit $equipmentUnit, ScaleModelSupply $supply, EquipmentUnitService $units): EquipmentUnitResource
+    {
+        $units->detachSupply($equipmentUnit, $supply, $request->string('outcome')->toString(), $request->user()?->id);
+
+        return new EquipmentUnitResource($this->loadDetail($equipmentUnit));
     }
 
     /**
@@ -208,6 +268,6 @@ class EquipmentUnitController extends Controller
 
     private function loadDetail(EquipmentUnit $unit): EquipmentUnit
     {
-        return $unit->load([...self::LIST_RELATIONS, 'loanItems.loan']);
+        return $unit->load([...self::LIST_RELATIONS, 'loanItems.loan', 'components.product', 'parentUnit.product', 'supplies.product']);
     }
 }
