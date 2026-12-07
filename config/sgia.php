@@ -4,6 +4,9 @@ return [
 
     // Contraseña del administrador inicial. En producción no se siembra sin ella.
     'seed_admin_password' => env('SEED_ADMIN_PASSWORD'),
+    // Cuenta del director de prueba (DatabaseSeeder y DemoSeeder). En el sitio de la defensa, un Gmail propio para que
+    // sus correos (reportes, avisos) le lleguen directo (deploy-aws/README.md).
+    'seed_director_email' => env('SEED_DIRECTOR_EMAIL', 'director@sgia.cl'),
 
     // Mínimo recomendado de proveedores que responden una cotización antes de comprar (no bloquea: pide un motivo).
     'min_quotations' => (int) env('MIN_QUOTATIONS', 3),

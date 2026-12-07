@@ -438,7 +438,7 @@ class DemoSeeder extends Seeder
 
         $admin = User::where('email', 'admin@sgia.cl')->firstOrFail();
         $this->admin = $admin->id;
-        $director = User::where('email', 'director@sgia.cl')->firstOrFail();
+        $director = User::where('email', config('sgia.seed_director_email'))->firstOrFail();
         $panolero = User::where('email', 'panol@sgia.cl')->firstOrFail();
         $password = Hash::make(config('sgia.seed_admin_password') ?? 'Admin1234!');
         $careers = Career::pluck('id', 'code');
@@ -519,7 +519,7 @@ class DemoSeeder extends Seeder
             Career::where('area', $area)->update(['storeroom_id' => $storerooms[$code]->id]);
             $head = $director
                 ? User::updateOrCreate(['email' => $director[0]], ['name' => $director[1], 'password' => $password, 'role' => User::ROLE_DIRECTOR, 'area' => $area, 'is_active' => true])
-                : User::where('email', 'director@sgia.cl')->firstOrFail();
+                : User::where('email', config('sgia.seed_director_email'))->firstOrFail();
             $head->careers()->sync(Career::where('area', $area)->pluck('id'));
             if ($panolero) {
                 User::updateOrCreate(['email' => $panolero[0]], [
@@ -528,7 +528,7 @@ class DemoSeeder extends Seeder
                 ]);
             }
         }
-        User::where('email', 'director@sgia.cl')->update(['name' => 'Claudio Riquelme Fuentes', 'area' => Career::AREA_INFORMATICA]);
+        User::where('email', config('sgia.seed_director_email'))->update(['name' => 'Claudio Riquelme Fuentes', 'area' => Career::AREA_INFORMATICA]);
         User::where('email', 'panol@sgia.cl')->update(['name' => 'Patricio Huenchullán Vera', 'storeroom_id' => $storerooms[Storeroom::DEFAULT_CODE]->id]);
 
         return $storerooms;
@@ -1328,7 +1328,7 @@ class DemoSeeder extends Seeder
     {
         $charts = app(UserChartService::class);
         $panels = [
-            'director@sgia.cl' => ['loans_trend', 'loans_by_status', 'usage_by_career', 'top_supplies', 'maintenance_by_type'],
+            config('sgia.seed_director_email') => ['loans_trend', 'loans_by_status', 'usage_by_career', 'top_supplies', 'maintenance_by_type'],
             'director2@sgia.cl' => ['loans_by_subject', 'equipment_by_condition', 'alerts_by_criticality'],
             'director.automatizacion@sgia.cl' => ['loans_trend', 'equipment_by_condition', 'maintenance_by_type'],
         ];

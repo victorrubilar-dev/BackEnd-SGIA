@@ -26,6 +26,16 @@ class DatabaseSeederTest extends TestCase
         $this->assertSame(0, Product::count());
     }
 
+    public function test_director_account_uses_the_configured_email(): void
+    {
+        config(['sgia.seed_director_email' => 'director.demo@ejemplo.cl']);
+
+        $this->seed();
+
+        $this->assertSame(User::ROLE_DIRECTOR, User::where('email', 'director.demo@ejemplo.cl')->sole()->role);
+        $this->assertFalse(User::where('email', 'director@sgia.cl')->exists());
+    }
+
     public function test_seeder_is_idempotent(): void
     {
         $this->seed();

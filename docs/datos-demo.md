@@ -14,6 +14,8 @@ Corre con `php artisan migrate:fresh --seed` en `APP_ENV=local` (destruye la BD 
   Cada carrera (16, de las 3 áreas) sugiere el pañol de su área.
 - 23 docentes de las 3 áreas (`docente@` y `docente1..22@`, uno inactivo), 30 estudiantes (3 inactivos) y 10 proveedores
   con área (≥3 activos por área). Todas las cuentas con la contraseña `Admin1234!`.
+- El correo del director de prueba sale de `SEED_DIRECTOR_EMAIL` (por defecto `director@sgia.cl`); en el sitio de la
+  defensa es un Gmail propio para que sus correos le lleguen directo. El proveedor Systelec usa `systelec070@gmail.com`.
 
 ## Inventario
 - Equipos con **marca, modelo, serie correlativa, código de activo por unidad** (`AF-año-correlativo`, desde $100.000;
