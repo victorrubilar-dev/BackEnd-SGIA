@@ -34,6 +34,9 @@ class ReportSubscription extends Model
 
     public const FREQUENCIES = [self::FREQUENCY_WEEKLY, self::FREQUENCY_MONTHLY, self::FREQUENCY_SEMESTER];
 
+    /** «Enviar por correo» desde /reportes: un solo envío con el período de la pantalla (no se guarda). */
+    public const FREQUENCY_ONCE = 'once';
+
     public const STATUS_SENT = 'sent';
 
     public const STATUS_EMPTY = 'empty';

@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Models\ReportSubscription;
 use App\Reports\ReportRoutes;
 use App\Support\ReportSubscriptionPeriod;
 use App\Support\XlsxWriter;
@@ -20,7 +21,7 @@ class ReportSubscriptionMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    private const FREQUENCIES = ['weekly' => 'semanal', 'monthly' => 'mensual', 'semester' => 'semestral'];
+    private const FREQUENCIES = ['weekly' => 'semanal', 'monthly' => 'mensual', 'semester' => 'semestral', 'once' => 'solicitado'];
 
     /**
      * @param  array<string, string>  $filters
@@ -61,7 +62,9 @@ class ReportSubscriptionMail extends Mailable
                 'periodText' => match ($this->kind) {
                     ReportRoutes::SNAPSHOT => 'Estado al '.now()->format('d-m-Y H:i'),
                     ReportRoutes::YEAR => 'Año '.substr($this->period->from, 0, 4),
-                    default => ucfirst($this->period->label()).' ('.$this->period->range().')',
+                    default => $this->frequency === ReportSubscription::FREQUENCY_ONCE
+                        ? $this->period->range()
+                        : ucfirst($this->period->label()).' ('.$this->period->range().')',
                 },
                 'frequencyText' => self::FREQUENCIES[$this->frequency] ?? $this->frequency,
             ],

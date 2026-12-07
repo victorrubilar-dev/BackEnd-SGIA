@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\ReportDeliveryRejected;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\SendReportEmailRequest;
 use App\Http\Requests\StoreReportSubscriptionRequest;
 use App\Http\Requests\UpdateReportSubscriptionRequest;
 use App\Http\Resources\ReportSubscriptionResource;
 use App\Jobs\SendReportSubscriptionJob;
 use App\Models\ReportSubscription;
+use App\Services\ReportSubscriptionRunner;
 use App\Services\ReportSubscriptionService;
 use App\Support\ReportSubscriptionPeriod;
 use Illuminate\Http\JsonResponse;
@@ -53,6 +56,32 @@ class ReportSubscriptionController extends Controller
         $reportSubscription->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * «Enviar por correo» desde /reportes: el reporte con los filtros y el período de la pantalla, una sola vez y ya,
+     * al correo del usuario. Mismo camino que la suscripción (subpetición, adjunto, auditoría `report.email`), sin
+     * guardar nada.
+     */
+    public function email(SendReportEmailRequest $request, ReportSubscriptionRunner $runner): JsonResponse
+    {
+        $data = $request->validated();
+        $subscription = new ReportSubscription([
+            'report_id' => $data['report_id'],
+            'title' => $data['title'],
+            'params' => $data['params'] ?? [],
+            'frequency' => ReportSubscription::FREQUENCY_ONCE,
+        ]);
+        $subscription->setRelation('user', $request->user());
+        $period = new ReportSubscriptionPeriod("{$data['from']}/{$data['to']}", ReportSubscription::FREQUENCY_ONCE, $data['from'], $data['to']);
+
+        try {
+            $runner->send($subscription, $period);
+        } catch (ReportDeliveryRejected $e) {
+            return $this->unprocessable($e->getMessage(), 'report_id');
+        }
+
+        return response()->json(['message' => "El reporte se envió a {$request->user()->email}."]);
     }
 
     /** «Enviar ahora»: el último período completo, en cola y sin tocar `last_period`. */
