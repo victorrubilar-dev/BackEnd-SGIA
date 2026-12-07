@@ -73,6 +73,7 @@ En producción solo se siembran los catálogos base y `admin@sgia.cl`; `DemoSeed
 - El correo y la cola van al log en ese proceso: la siembra pasa por los servicios reales (alertas de stock, préstamos, compras), que si no mandarían correos de verdad por Brevo a las direcciones de demostración.
 - Todas las cuentas quedan con `SEED_ADMIN_PASSWORD` (en `~/.config/sgia-aws/secrets.env`): nadie sin esa clave entra. En la web, «Cambiar rol» la pide una vez al administrador (`FrondEnd-SGIA/docs/accesos-demo.md`).
 - Con productos ya cargados, `DemoSeeder` solo vuelve a dejar los 4 insumos de la defensa bajo el stock mínimo (repetible antes de presentar).
+- **Con la demo sembrada, deja `MAIL_MAILER=log` en `api.extra.env`** (y el resto de los datos de Brevo): los proveedores de demostración tienen direcciones reales de empresas, y las cuentas y estudiantes usan `@sgia.cl` e `@inacapmail.cl`. Con `smtp`, «Enviar a proveedores», las alertas de stock y los recordatorios de las 08:00 les escribirían de verdad. Los avisos de operación (`sgia-mail.sh`) siguen saliendo por Brevo igual.
 
 ## Correo (Brevo)
 
