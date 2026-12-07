@@ -115,11 +115,12 @@ return [
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
-    // Demostración: con MAIL_TO_ADDRESS todo correo de la app (reportes, avisos, solicitudes a proveedores) llega solo a
-    // esa casilla. Las cuentas y proveedores sembrados no son buzones propios (deploy-aws/README.md).
-    'to' => [
-        'address' => env('MAIL_TO_ADDRESS'),
-        'name' => env('MAIL_TO_NAME', 'SGIA demostración'),
+    // Demostración (App\Mail\DemoMailRedirect): con MAIL_TO_ADDRESS todo correo de la app llega a esa casilla, salvo los
+    // destinatarios de MAIL_TO_ALLOW (casillas propias, p. ej. el proveedor de la demo). Las cuentas y proveedores
+    // sembrados no son buzones propios (deploy-aws/README.md).
+    'demo' => [
+        'to' => env('MAIL_TO_ADDRESS'),
+        'allow' => array_values(array_filter(array_map('trim', explode(',', strtolower((string) env('MAIL_TO_ALLOW', '')))))),
     ],
 
 ];
