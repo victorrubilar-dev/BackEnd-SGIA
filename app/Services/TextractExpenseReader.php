@@ -85,18 +85,17 @@ class TextractExpenseReader
     }
 
     /**
-     * Formato chileno: "1.250.000", "$ 250.000", "1.250,50".
+     * Formato chileno: "1.250.000", "$ 250.000", "1.250,50"; Textract también entrega "50.00".
+     * Un separador seguido de 1 o 2 dígitos es decimal; con 3, es de miles.
      */
     private function amount(string $text): float
     {
         $clean = preg_replace('/[^\d.,]/', '', $text);
 
-        if (str_contains($clean, ',')) {
-            $clean = str_replace(',', '.', str_replace('.', '', $clean));
-        } else {
-            $clean = str_replace('.', '', $clean);
+        if (preg_match('/^(.*)[.,](\d{1,2})$/', $clean, $m)) {
+            return (float) (preg_replace('/\D/', '', $m[1]).'.'.$m[2]);
         }
 
-        return (float) $clean;
+        return (float) preg_replace('/\D/', '', $clean);
     }
 }
