@@ -156,7 +156,9 @@ class InvoiceOcrService
             return null;
         }
 
-        $image = imagescale($source, (int) round($width * $factor), (int) round($height * $factor), IMG_BICUBIC);
+        [$newWidth, $newHeight] = [(int) round($width * $factor), (int) round($height * $factor)];
+        // Con la libgd del sistema (2.3.3: Fedora, Ubuntu) IMG_BICUBIC devuelve false; Catmull-Rom también es bicúbica.
+        $image = imagescale($source, $newWidth, $newHeight, IMG_BICUBIC) ?: imagescale($source, $newWidth, $newHeight, IMG_CATMULLROM);
 
         if ($image === false) {
             return null;
