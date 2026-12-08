@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prueba de restauración (cron domingos 03:00; sigue solo el primer domingo del mes, o siempre con --force).
 # Descarga el último respaldo, lo restaura en la base temporal sgia_restore_test, compara tablas y filas
-# clave, revisa el tar de adjuntos, borra la base temporal y deja el informe en s3://$BUCKET/restore-tests/.
+# clave, revisa el tar de adjuntos, borra la base temporal y deja el informe en s3://$BUCKET/restore-tests/ y por correo.
 set -euo pipefail
 . "${SGIA_OPS_ENV:-/etc/sgia/ops.env}"
 KEY=${SGIA_BACKUP_KEY:-/etc/sgia/backup.key}
@@ -35,6 +35,7 @@ Resultado: $result
 EOF
   cat "$tmp/informe.txt"
   aws s3 cp "$tmp/informe.txt" "s3://$BUCKET/restore-tests/$(date +%F)-$result.txt" || true
+  "$(dirname "$0")/sgia-mail.sh" "Prueba de restauración: $result" < "$tmp/informe.txt" || true
   rm -rf "$tmp"
   [ "$result" = OK ] || exit 1
 }

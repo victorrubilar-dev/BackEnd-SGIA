@@ -21,6 +21,12 @@
       "Expiration": {"Days": 365}
     },
     {
+      "ID": "pruebas-rendimiento-1-anio",
+      "Filter": {"Prefix": "perf-tests/"},
+      "Status": "Enabled",
+      "Expiration": {"Days": 365}
+    },
+    {
       "ID": "versiones-antiguas-30-dias",
       "Filter": {"Prefix": ""},
       "Status": "Enabled",

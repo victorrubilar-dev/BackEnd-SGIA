@@ -14,8 +14,9 @@ printf 'BUCKET=%s\nALB=%s\n' "$BUCKET" "$ALB" > /etc/sgia/web.env
 release=$(aws s3 cp "s3://$BUCKET/config/release" -)
 aws s3 cp "s3://$BUCKET/releases/$release/web.tar.gz" - | tar -xz -C /var/www/sgia-web
 
-for f in sgia-web-tls.sh sgia-alert.sh; do aws s3 cp "s3://$BUCKET/ops/$f" "/opt/sgia/$f"; done
-chmod 700 /opt/sgia/*.sh
+for f in sgia-web-tls.sh sgia-alert.sh sgia-mail.sh; do aws s3 cp "s3://$BUCKET/ops/$f" "/opt/sgia/$f"; done
+chmod 700 /opt/sgia/*.sh /etc/sgia
+(umask 077; aws s3 cp "s3://$BUCKET/config/mail.env" /etc/sgia/mail.env 2>/dev/null) || true
 /opt/sgia/sgia-web-tls.sh
 
 cat > /etc/cron.d/sgia-web <<'EOF'
