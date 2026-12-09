@@ -7,6 +7,7 @@ use App\Models\IncidentReport;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\User;
+use App\Notifications\Channels\ExpoPushChannel;
 use App\Notifications\IncidentReportNotification;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -96,6 +97,7 @@ class IncidentReportTest extends TestCase
 
         // Avisa a pañol y dirección (no al docente ni a administración).
         Notification::assertSentTo([$this->warehouse, $this->director], IncidentReportNotification::class);
+        Notification::assertSentTo($this->director, IncidentReportNotification::class, fn (IncidentReportNotification $n) => $n->toExpo($this->director)['title'] === 'Nuevo informe de novedades');
         Notification::assertNotSentTo($this->admin, IncidentReportNotification::class);
         Notification::assertNotSentTo($this->teacher, IncidentReportNotification::class);
     }
@@ -293,7 +295,13 @@ class IncidentReportTest extends TestCase
         $this->patchJson("/api/incident-reports/{$report->id}/status", ['status' => 'reparado'])->assertUnprocessable();
         $this->patchJson("/api/incident-reports/{$report->id}/status", ['status' => 'en_revision'])
             ->assertOk()->assertJsonPath('data.status', 'en_revision');
-        Notification::assertSentTo($this->teacher, IncidentReportNotification::class);
+        Notification::assertSentTo($this->teacher, IncidentReportNotification::class, function (IncidentReportNotification $n) use ($report) {
+            $push = $n->toExpo($this->teacher);
+
+            return in_array(ExpoPushChannel::class, $n->via($this->teacher), true)
+                && $push['title'] === "Informe {$report->code}"
+                && $push['data'] === ['type' => 'incident_report', 'incident_report_id' => $report->id, 'status' => 'en_revision'];
+        });
 
         Sanctum::actingAs($this->director);
         $this->patchJson("/api/incident-reports/{$report->id}/status", ['status' => 'resuelto'])->assertOk();

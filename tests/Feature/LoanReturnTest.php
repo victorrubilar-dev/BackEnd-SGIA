@@ -8,7 +8,9 @@ use App\Models\Loan;
 use App\Models\LoanItem;
 use App\Models\Product;
 use App\Models\User;
+use App\Notifications\LoanStatusNotification;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -75,6 +77,7 @@ class LoanReturnTest extends TestCase
         $damaged = Product::factory()->supply()->create(['quantity' => 10]);
         $lost = Product::factory()->supply()->create(['quantity' => 10]);
         $loan = $this->deliveredLoan([[$damaged, 2], [$lost, 4]]);
+        Notification::fake();
 
         Sanctum::actingAs($this->warehouse);
 
@@ -90,6 +93,10 @@ class LoanReturnTest extends TestCase
         $this->assertSame(2, $damaged->fresh()->quantity_in_repair);
         $this->assertSame(4, $lost->fresh()->quantity_written_off);
         $this->assertSame('en_reparacion', (new ProductResource(Product::factory()->make(['quantity' => 0, 'quantity_in_repair' => 1])))->resolve()['estado']);
+        // El docente recibe el aviso (correo y push) con lo que quedó dañado o extraviado.
+        Notification::assertSentTo($this->teacher, LoanStatusNotification::class, fn (LoanStatusNotification $n) => $n->message
+            === "Se registró la devolución de tu préstamo {$loan->code}. 1 ítem(s) quedaron como dañados. 1 ítem(s) quedaron como extraviados."
+            && $n->toExpo($this->teacher)['data']['type'] === 'loan_status');
     }
 
     public function test_partial_return_keeps_the_loan_open_until_all_items_are_back(): void
@@ -97,6 +104,7 @@ class LoanReturnTest extends TestCase
         $a = Product::factory()->supply()->create(['quantity' => 5]);
         $b = Product::factory()->supply()->create(['quantity' => 5]);
         $loan = $this->deliveredLoan([[$a, 1], [$b, 1]]);
+        Notification::fake();
 
         Sanctum::actingAs($this->warehouse);
 
@@ -106,11 +114,13 @@ class LoanReturnTest extends TestCase
         ])->assertOk()->assertJsonPath('data.is_returned', false);
 
         $this->assertNull($loan->fresh()->returned_at);
+        Notification::assertNotSentTo($this->teacher, LoanStatusNotification::class);
 
         $this->postJson('/api/loans/checkin', [
             'loan_id' => $loan->id,
             'items' => [['product_id' => $b->id, 'condition' => 'regular', 'cajon_id' => $b->cajon_id]],
         ])->assertOk()->assertJsonPath('data.is_returned', true);
+        Notification::assertSentToTimes($this->teacher, LoanStatusNotification::class, 1);
     }
 
     public function test_checkin_validations(): void

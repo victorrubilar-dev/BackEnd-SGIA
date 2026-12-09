@@ -713,7 +713,7 @@ class LoanService
      */
     public function checkin(array $validated, User $operator): Loan
     {
-        return DB::transaction(function () use ($validated, $operator) {
+        $loan = DB::transaction(function () use ($validated, $operator) {
             $loan = Loan::whereKey($validated['loan_id'])->lockForUpdate()->firstOrFail();
             $loan->load('items.product');
 
@@ -794,6 +794,29 @@ class LoanService
 
             return $loan->load(['items.product.cajon.location', 'items.product.location', 'items.units.cajon.location']);
         });
+
+        // Avisa al docente solo cuando esta devolución cierra el préstamo (las parciales no).
+        if ($loan->wasChanged('returned_at')) {
+            $this->notifyRequester($loan, $this->returnMessage($loan));
+        }
+
+        return $loan;
+    }
+
+    private function returnMessage(Loan $loan): string
+    {
+        $message = "Se registró la devolución de tu préstamo {$loan->code}.";
+        $damaged = $loan->items->where('return_condition', LoanItem::CONDITION_DAMAGED)->count();
+        $lost = $loan->items->where('return_condition', LoanItem::CONDITION_LOST)->count();
+
+        if ($damaged > 0) {
+            $message .= " {$damaged} ítem(s) quedaron como dañados.";
+        }
+        if ($lost > 0) {
+            $message .= " {$lost} ítem(s) quedaron como extraviados.";
+        }
+
+        return $message;
     }
 
     /**

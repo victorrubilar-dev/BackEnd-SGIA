@@ -110,7 +110,7 @@ El backend ya envía push con la API de Expo y también correo. Para recibirlas 
 3. Al cerrar sesión, `DELETE /api/devices/{id}` (204).
 4. Renovar el registro si cambia el token; es idempotente.
 
-Qué llega: alertas de stock a `AD-01`, `DIR-01`, `PAN-01` (`data.type = "stock_alert"`, con `alert_id` y `product_id`) cambios de estado de préstamos al docente (`data.type = "loan_status"`, con `loan_id` y `status`), aviso diario al docente de préstamo que vence hoy (`data.type = "loan_due"`) o atrasado (`"loan_overdue"`, una sola vez), ambos con `loan_id`, y resumen diario a `PAN-01` de mantenciones vencidas o en los próximos 7 días (`data.type = "maintenance_due"`, con `unit_ids`). Usar `data` para navegar a la pantalla correspondiente. Los tokens inválidos se borran solos cuando Expo informa `DeviceNotRegistered`.
+Qué llega: alertas de stock a `AD-01`, `DIR-01`, `PAN-01` (`data.type = "stock_alert"`, con `alert_id` y `product_id`) cambios de estado de préstamos al docente (`data.type = "loan_status"`, con `loan_id` y `status`), aviso diario al docente de préstamo que vence hoy (`data.type = "loan_due"`) o atrasado (`"loan_overdue"`, una sola vez), ambos con `loan_id`, y resumen diario a `PAN-01` de mantenciones vencidas o en los próximos 7 días (`data.type = "maintenance_due"`, con `unit_ids`). Desde dic 2026 también: informe de novedades nuevo a `PAN-01` y `DIR-01`, y cambio de estado del informe a quien lo reportó (`data.type = "incident_report"`, con `incident_report_id` y `status`), y la devolución que cierra un préstamo al docente (`"loan_status"`, con lo dañado o extraviado en el texto). Usar `data` para navegar a la pantalla correspondiente. Los tokens inválidos se borran solos cuando Expo informa `DeviceNotRegistered`.
 
 ### B5. Escaneo de facturas — Informativo (fase 5)
 `POST /api/invoices/scan` ahora lee la factura de verdad (PDF digital o imagen/escaneo) pero con heurística: `invoice_number` y `supplier_name` pueden venir `null` y `draft_products` vacío, y `area` siempre `null`. La pantalla de confirmación debe permitir editar todo y agregar filas a mano. Ya no acepta `.json` (422) y puede responder `503` si el OCR no está disponible: mostrar el mensaje y dejar ingresar manualmente.
@@ -689,3 +689,12 @@ Aditivo: `POST /api/cajones` acepta `codigo` vacío u omitido y genera el siguie
 ## Solicitud de compra solo con presupuesto del año (dic 2026)
 
 `POST /api/purchase-requests` y `PATCH /api/purchase-requests/{id}` rechazan (`422` en `errors.annual_budget_id`) un presupuesto que no sea del año en curso. La web filtra el selector de presupuesto al año actual en la solicitud y en la factura directa; el filtro de la lista de facturas sigue mostrando todos los años.
+
+
+## Push de informes de novedades y de devolución (dic 2026)
+
+Aditivo, solo push (sin cambios de rutas ni de recursos):
+- `IncidentReportNotification` suma el canal Expo: informe nuevo a `PAN-01` y `DIR-01` (título «Nuevo informe de novedades») y cambio de estado a quien lo reportó (título «Informe NV-…»), con `data = { type: "incident_report", incident_report_id, status }`.
+- `POST /api/loans/checkin` avisa al docente solicitante cuando la devolución cierra el préstamo (las parciales no): `LoanStatusNotification` («Se registró la devolución de tu préstamo PR-…», más «N ítem(s) quedaron como dañados/extraviados»), `data.type = "loan_status"`.
+- La app móvil registra el dispositivo también para `DIR-01` (`POST /api/devices` ya admitía todos los roles). Al tocar `incident_report`, el docente abre «Novedades».
+
