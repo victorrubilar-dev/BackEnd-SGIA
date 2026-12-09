@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AnnualBudget;
+use App\Models\Cajon;
 use App\Models\EquipmentUnit;
 use App\Models\FailedLogin;
 use App\Models\IncidentReport;
@@ -19,6 +20,7 @@ use App\Models\Storeroom;
 use App\Models\Student;
 use App\Models\User;
 use App\Rules\ChileanRut;
+use App\Services\EquipmentUnitService;
 use App\Services\PurchaseRequestStateMachine;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +93,8 @@ class DemoSeederTest extends TestCase
         $this->assertTrue(Product::whereNull('career_id')->exists());
         $this->assertTrue(Product::whereNotNull('photo_path')->exists());
         $this->assertTrue(Product::whereNotNull('master_code')->exists());
+        $loose = Cajon::where('codigo', EquipmentUnitService::LOOSE_CAJON)->withCount('equipmentUnits')->sole();
+        $this->assertSame(['ALNET', null, 2], [$loose->location->code, $loose->estante_id, $loose->equipment_units_count]);
         foreach (Product::whereHas('units')->get() as $product) {
             $this->assertSame($product->barcode, $product->unit_code_base, $product->name);
         }

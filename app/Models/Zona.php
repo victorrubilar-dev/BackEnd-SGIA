@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -53,5 +54,17 @@ class Zona extends Model
     public function estantes(): HasMany
     {
         return $this->hasMany(Estante::class);
+    }
+
+    /**
+     * Los de una ubicación que ve el usuario (`Location::scopeVisibleTo`).
+     *
+     * @param  Builder<Zona>  $query
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user): void
+    {
+        if ($user?->loanStoreroomId() !== null) {
+            $query->whereHas('location', fn (Builder $location) => $location->visibleTo($user));
+        }
     }
 }

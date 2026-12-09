@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\CheckRole;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\HideOtherStorerooms;
 use App\Http\Middleware\RejectArrayQueryParameters;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Auth\AuthenticationException;
@@ -34,12 +35,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
             'role' => CheckRole::class,
+            'own-storeroom' => HideOtherStorerooms::class,
         ]);
         // Auditoría de seguridad (docs/auditoria-seguridad.md): cabeceras de endurecimiento y filtros simples.
         $middleware->api(prepend: [SecurityHeaders::class, RejectArrayQueryParameters::class]);
         // H-08: el rol se comprueba antes del model binding; un rol sin acceso recibe 403 exista o no el ID.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsActive::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, CheckRole::class);
+        // Necesita los modelos ya resueltos de la ruta.
+        $middleware->appendToPriorityList(SubstituteBindings::class, HideOtherStorerooms::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

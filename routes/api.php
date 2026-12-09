@@ -49,7 +49,7 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:lo
 // Chequeo público de salud (BD, almacenamiento y cola): solo estados.
 Route::get('/health', HealthController::class)->middleware('throttle:60,1');
 
-Route::middleware(['auth:sanctum', 'active'])->group(function () {
+Route::middleware(['auth:sanctum', 'active', 'own-storeroom'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::put('/password', [AuthController::class, 'changePassword'])->middleware('throttle:sensitive');
     Route::post('/devices', [DeviceTokenController::class, 'store']);
@@ -264,7 +264,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/locations/{location}', [LocationController::class, 'show']);
     // REQ-22: plano de la sala (zonas y estantes), docs/mapa-salas.md
     Route::get('/locations/{location}/map', [RoomMapController::class, 'show']);
-    Route::middleware('role:DIR-01,PAN-01')->group(function () {
+    // AD-01 crea y edita salas desde «Salas y pañoles»; eliminar sigue siendo solo DIR-01 (en el controlador).
+    Route::middleware('role:DIR-01,PAN-01,AD-01')->group(function () {
         Route::post('/locations', [LocationController::class, 'store']);
         Route::put('/locations/{location}', [LocationController::class, 'update']);
         Route::patch('/locations/{location}', [LocationController::class, 'update']);

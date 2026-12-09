@@ -123,4 +123,16 @@ class Estante extends Model
     {
         return $this->hasMany(Cajon::class);
     }
+
+    /**
+     * Los de una ubicación que ve el usuario (`Location::scopeVisibleTo`).
+     *
+     * @param  Builder<Estante>  $query
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user): void
+    {
+        if ($user?->loanStoreroomId() !== null) {
+            $query->whereHas('location', fn (Builder $location) => $location->visibleTo($user));
+        }
+    }
 }

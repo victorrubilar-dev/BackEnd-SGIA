@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -124,5 +125,17 @@ class Cajon extends Model
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /**
+     * Los de una ubicación que ve el usuario (`Location::scopeVisibleTo`).
+     *
+     * @param  Builder<Cajon>  $query
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user): void
+    {
+        if ($user?->loanStoreroomId() !== null) {
+            $query->whereHas('location', fn (Builder $location) => $location->visibleTo($user));
+        }
     }
 }

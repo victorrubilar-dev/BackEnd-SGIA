@@ -6,6 +6,7 @@ use App\Models\Cajon;
 use App\Models\Career;
 use App\Models\Category;
 use App\Models\Location;
+use App\Models\OracleCategory;
 use App\Models\Product;
 use App\Models\Supplier;
 use Illuminate\Support\Collection;
@@ -36,7 +37,15 @@ class ProductImportService
     public const MAX_UNITS_PER_ROW = 200;
 
     /** Campos que se resuelven por nombre contra un catálogo existente. */
-    public const CATALOGS = ['category', 'career', 'supplier', 'location'];
+    public const CATALOGS = ['category', 'career', 'supplier', 'location', 'oracle_category'];
+
+    private const CATALOG_LABELS = [
+        'category' => 'Categoría',
+        'career' => 'Carrera',
+        'supplier' => 'Proveedor',
+        'location' => 'Sala',
+        'oracle_category' => 'Descripción de categoría',
+    ];
 
     private const TYPE_ALIASES = [
         'insumo' => Product::TYPE_SUPPLY,
@@ -67,6 +76,10 @@ class ProductImportService
                 'row' => $r['row'],
                 'status' => $r['status'],
                 'errors' => $r['errors'],
+                'warnings' => $r['warnings'],
+                'has_units' => $r['has_units'],
+                'location_id' => $r['data']['location_id'] ?? null,
+                'cajon_id' => $r['data']['cajon_id'] ?? null,
                 'match' => $r['match'] === null ? null : [
                     'id' => $r['match']->id,
                     'name' => $r['match']->name,
@@ -127,20 +140,22 @@ class ProductImportService
     private function analyze(array $rows, array $assignments, array $actions = []): array
     {
         $catalogs = $this->catalogs();
-        $existing = Product::query()->get(['id', 'name', 'type', 'quantity', 'barcode', 'master_code', 'cajon_id']);
+        $existing = Product::query()->get(['id', 'name', 'type', 'quantity', 'barcode', 'master_code', 'cajon_id', 'location_id']);
         $byBarcode = $existing->whereNotNull('barcode')->keyBy(fn (Product $p) => mb_strtoupper((string) $p->barcode));
         $byMaster = $existing->whereNotNull('master_code')->keyBy(fn (Product $p) => mb_strtoupper((string) $p->master_code));
         $byName = $existing->keyBy(fn (Product $p) => $this->normalize($p->name));
         $unknown = array_fill_keys(self::CATALOGS, []);
         $seen = [];
         $analyzed = [];
+        $cajonesBySala = [];
 
         foreach ($rows as $raw) {
             $values = array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', $raw);
             $errors = [];
+            $warnings = [];
             $data = [];
 
-            foreach (['name', 'description', 'barcode', 'master_code', 'codigo_activo', 'cajon'] as $field) {
+            foreach (['name', 'description', 'barcode', 'master_code', 'codigo_activo', 'cajon', 'brand', 'model', 'serial_number', 'area'] as $field) {
                 if (($values[$field] ?? '') !== '') {
                     $data[$field] = $values[$field];
                 }
@@ -183,15 +198,15 @@ class ProductImportService
                     continue;
                 }
 
-                $key = $this->normalize($text);
+                $names = $catalogs[$catalog]['names'];
                 $assigned = $assignments[$catalog][$text] ?? null;
                 $id = $assigned !== null && $catalogs[$catalog]['ids']->contains((int) $assigned)
                     ? (int) $assigned
-                    : ($catalogs[$catalog]['names'][$key] ?? null);
+                    : ($names[$this->normalize($text)] ?? $names[$this->compact($text)] ?? null);
 
                 if ($id === null) {
                     $unknown[$catalog][$text] = $text;
-                    $errors[] = ['category' => 'Categoría', 'career' => 'Carrera', 'supplier' => 'Proveedor', 'location' => 'Sala'][$catalog]." desconocida: «{$text}».";
+                    $errors[] = self::CATALOG_LABELS[$catalog]." desconocida: «{$text}».";
 
                     continue;
                 }
@@ -199,15 +214,19 @@ class ProductImportService
                 $data["{$catalog}_id"] = $id;
             }
 
+            // El cajón se busca por su código en la sala o por su código completo (`A101-A1-1`); si no aparece, no bloquea.
             if (isset($data['cajon'])) {
+                $wanted = Cajon::normalizeCode($data['cajon']);
                 $cajon = isset($data['location_id'])
-                    ? Cajon::where('location_id', $data['location_id'])->whereRaw('upper(codigo) = ?', [mb_strtoupper($data['cajon'])])->first()
-                    : null;
+                    ? ($cajonesBySala[$data['location_id']] ??= Cajon::where('location_id', $data['location_id'])->get(['id', 'codigo', 'barcode', 'location_id']))
+                        ->first(fn (Cajon $c) => Cajon::normalizeCode((string) $c->codigo) === $wanted || mb_strtoupper((string) $c->barcode) === mb_strtoupper($data['cajon']))
+                    : Cajon::whereRaw('upper(barcode) = ?', [mb_strtoupper($data['cajon'])])->first(['id', 'location_id']);
 
                 if ($cajon === null) {
-                    $errors[] = "El cajón «{$data['cajon']}» no existe en la sala indicada.";
+                    $warnings[] = "El cajón «{$data['cajon']}» no existe en ".(isset($data['location_id']) ? 'la sala indicada' : 'el sistema').'; se carga sin cajón.';
                 } else {
                     $data['cajon_id'] = $cajon->id;
+                    $data['location_id'] = $cajon->location_id;
                 }
 
                 unset($data['cajon']);
@@ -224,7 +243,7 @@ class ProductImportService
             $rowNumber = (int) ($raw['row'] ?? count($analyzed) + 1);
             $action = $actions[$rowNumber] ?? ($match ? 'omitir' : 'crear');
 
-            foreach (['barcode', 'master_code', 'name'] as $field) {
+            foreach (['barcode', 'master_code', 'name', 'serial_number'] as $field) {
                 if (! isset($data[$field])) {
                     continue;
                 }
@@ -247,11 +266,28 @@ class ProductImportService
             }
 
             $errors = [...$errors, ...$problems];
+            $type = $action === 'crear' || $match === null ? $data['type'] : $match->type;
+            $hasUnits = in_array($type, [Product::TYPE_EQUIPMENT, Product::TYPE_SCALE_MODEL], true);
+
+            // Equipos y maquetas sin cajón: las unidades quedan en el cajón «SIN-CAJON» de la sala.
+            if ($hasUnits && ! in_array($action, ['omitir', 'actualizar'], true) && (int) ($data['quantity'] ?? 0) > 0
+                && ! isset($data['cajon_id']) && ($action === 'crear' || $match?->cajon_id === null)) {
+                if (! isset($data['location_id']) && ($action === 'crear' || $match?->location_id === null)) {
+                    // Si la sala venía pero no se reconoció, ya se informó como desconocida.
+                    if (($values['location'] ?? '') === '') {
+                        $errors[] = 'Los equipos y maquetas necesitan al menos la sala.';
+                    }
+                } else {
+                    $warnings[] = 'Sin cajón: las unidades quedan en «'.EquipmentUnitService::LOOSE_CAJON.'» de la sala hasta reubicarlas.';
+                }
+            }
 
             $analyzed[] = [
                 'row' => $rowNumber,
                 'status' => $errors === [] ? $status : self::STATUS_ERROR,
                 'errors' => array_values(array_unique($errors)),
+                'warnings' => $warnings,
+                'has_units' => $hasUnits,
                 'match' => $match,
                 'action' => $action,
                 'data' => $data,
@@ -293,6 +329,10 @@ class ProductImportService
             'barcode' => ['sometimes', 'string', 'max:50', 'regex:/^[A-Za-z0-9._-]+$/', ...($creating ? ['unique:products,barcode'] : [])],
             'master_code' => ['sometimes', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/', 'unique:products,master_code'.($match ? ",{$match->id}" : '')],
             'codigo_activo' => ['sometimes', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/'],
+            'brand' => ['sometimes', 'string', 'max:100'],
+            'model' => ['sometimes', 'string', 'max:100'],
+            'area' => ['sometimes', 'string', 'max:255'],
+            'serial_number' => ['sometimes', 'string', 'max:100', 'unique:equipment_units,serial_number'],
         ], [
             'name.required' => 'Falta el nombre.',
             'name.regex' => 'El nombre tiene caracteres no permitidos.',
@@ -305,6 +345,7 @@ class ProductImportService
             'barcode.unique' => 'Ese código de barras ya existe.',
             'barcode.regex' => 'El código de barras tiene caracteres no permitidos.',
             'master_code.unique' => 'Ese código maestro ya existe.',
+            'serial_number.unique' => 'Ese número de serie ya está registrado.',
         ]);
 
         $errors = $validator->errors()->all();
@@ -315,10 +356,14 @@ class ProductImportService
             if ($quantity > self::MAX_UNITS_PER_ROW) {
                 $errors[] = 'Un equipo o maqueta admite hasta '.self::MAX_UNITS_PER_ROW.' unidades por fila.';
             }
+        }
 
-            if (! isset($data['cajon_id']) && ($creating || $match?->cajon_id === null)) {
-                $errors[] = 'Los equipos y maquetas necesitan sala y cajón.';
-            }
+        if (isset($data['serial_number']) && (! $hasUnits || $action === 'actualizar' || $quantity !== 1)) {
+            $errors[] = 'El número de serie va en una fila de equipo o maqueta con cantidad 1 (es de cada unidad).';
+        }
+
+        if ($type === Product::TYPE_SCALE_MODEL && (isset($data['brand']) || isset($data['model']))) {
+            $errors[] = 'Una maqueta no lleva marca ni modelo.';
         }
 
         if ($creating && ! isset($data['career_id'])
@@ -338,8 +383,30 @@ class ProductImportService
     /** @param  array<string, mixed>  $data */
     private function create(array $data, int $userId): void
     {
+        $data = $this->withLooseCajon($data, null, $userId);
+        $serial = $data['serial_number'] ?? null;
+        unset($data['serial_number']);
+
         // El código de activo de la fila va a cada unidad creada (ProductService::register).
-        $this->products->register($data, null, $userId);
+        $this->products->register($data, null, $userId, $serial === null ? [] : [$serial]);
+    }
+
+    /**
+     * Equipo o maqueta con unidades por crear y sin cajón: el cajón «SIN-CAJON» de su sala.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withLooseCajon(array $data, ?Product $product, int $userId): array
+    {
+        $hasUnits = $product?->hasUnits() ?? $data['type'] !== Product::TYPE_SUPPLY;
+        $locationId = $data['location_id'] ?? $product?->location_id;
+
+        if ($hasUnits && (int) ($data['quantity'] ?? 0) > 0 && empty($data['cajon_id']) && $product?->cajon_id === null && $locationId !== null) {
+            $data['cajon_id'] = $this->units->looseCajon((int) $locationId, $userId)->id;
+        }
+
+        return $data;
     }
 
     /** @param  array<string, mixed>  $data */
@@ -348,7 +415,9 @@ class ProductImportService
         $product = Product::whereKey($match->id)->lockForUpdate()->firstOrFail();
 
         if ($product->hasUnits()) {
-            $this->units->createUnits($product, (int) $data['quantity'], ['cajon_id' => $data['cajon_id'] ?? $product->cajon_id], $userId);
+            $data = $this->withLooseCajon($data, $product, $userId);
+            $serials = isset($data['serial_number']) ? [$data['serial_number']] : [];
+            $this->units->createUnits($product, (int) $data['quantity'], ['cajon_id' => $data['cajon_id'] ?? $product->cajon_id], $userId, $serials);
 
             return;
         }
@@ -367,6 +436,7 @@ class ProductImportService
         $product = Product::findOrFail($match->id);
         $changes = array_intersect_key($data, array_flip([
             'name', 'description', 'category_id', 'supplier_id', 'stock_minimo', 'reference_price', 'master_code',
+            'brand', 'model', 'area', 'oracle_category_id',
         ]));
 
         $product->fill($changes + ['updated_by' => $userId])->save();
@@ -383,6 +453,9 @@ class ProductImportService
                 foreach ($columns as $column) {
                     if (filled($record->{$column})) {
                         $names[$this->normalize((string) $record->{$column})] ??= $record->id;
+                        if (($compact = $this->compact((string) $record->{$column})) !== '') {
+                            $names[$compact] ??= $record->id;
+                        }
                     }
                 }
             }
@@ -390,16 +463,35 @@ class ProductImportService
             return ['ids' => $records->pluck('id'), 'names' => $names];
         };
 
+        // Salas: por código (`A403`), nombre completo (`A403 - Sala de Clases`) o solo la descripción si no se repite.
+        $locations = Location::all();
+        $location = $build($locations, ['code', 'nombre', 'sala']);
+        $described = $locations->groupBy(fn (Location $l) => $this->normalize(Str::after((string) $l->nombre, ' - ')));
+
+        foreach ($described as $key => $same) {
+            if ($key !== '' && $same->count() === 1) {
+                $location['names'][$key] ??= $same->first()->id;
+                $location['names'][$this->compact($key)] ??= $same->first()->id;
+            }
+        }
+
         return [
             'category' => $build(Category::where('is_active', true)->get(), ['name']),
             'career' => $build(Career::where('is_active', true)->get(), ['name', 'code']),
             'supplier' => $build(Supplier::all(), ['name']),
-            'location' => $build(Location::all(), ['nombre', 'sala']),
+            'location' => $location,
+            'oracle_category' => $build(OracleCategory::all(), ['name']),
         ];
     }
 
     private function normalize(string $text): string
     {
         return Str::of($text)->ascii()->lower()->squish()->value();
+    }
+
+    /** Sin espacios ni signos: «A-403» y «a 403» cruzan con `A403`. */
+    private function compact(string $text): string
+    {
+        return (string) preg_replace('/[^a-z0-9]/', '', $this->normalize($text));
     }
 }

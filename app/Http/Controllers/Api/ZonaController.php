@@ -22,7 +22,7 @@ class ZonaController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $zonas = Zona::query()
+        $zonas = Zona::query()->visibleTo($request->user())
             ->when($request->filled('location_id'), fn ($query) => $query->where('location_id', $request->integer('location_id')))
             ->orderBy('location_id')
             ->orderBy('nombre')

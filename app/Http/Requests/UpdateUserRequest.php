@@ -55,7 +55,10 @@ class UpdateUserRequest extends FormRequest
             ],
             'password_confirmation' => ['required_with:password', 'string'],
             'is_active' => ['sometimes', 'boolean'],
-            'storeroom_id' => ['nullable', 'integer', 'exists:storerooms,id'],
+            // Un pañolero no puede quedar sin pañol: al pasar a pañolero o al cambiar el pañol de uno.
+            'storeroom_id' => [Rule::requiredIf(fn () => $targetUser instanceof User
+                && ($this->input('role') ?? $targetUser->role) === User::ROLE_WAREHOUSE
+                && ($this->has('storeroom_id') || $targetUser->storeroom_id === null)), 'nullable', 'integer', 'exists:storerooms,id'],
             'career_ids' => ['sometimes', 'array'],
             'career_ids.*' => ['integer', 'distinct', 'exists:careers,id'],
         ];
@@ -65,6 +68,7 @@ class UpdateUserRequest extends FormRequest
     {
         return [
             'storeroom_id.exists' => 'El pañol seleccionado no existe.',
+            'storeroom_id.required' => 'Asigna el pañol del pañolero.',
             'career_ids.array' => 'career_ids debe ser una lista de carreras.',
             'career_ids.*.exists' => 'Una de las carreras seleccionadas no existe.',
             'career_ids.*.distinct' => 'Las carreras no pueden repetirse.',

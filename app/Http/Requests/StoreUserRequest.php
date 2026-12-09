@@ -42,7 +42,8 @@ class StoreUserRequest extends FormRequest
             ],
             'password_confirmation' => ['required', 'string'],
             'is_active' => ['sometimes', 'boolean'],
-            'storeroom_id' => ['nullable', 'integer', Rule::exists('storerooms', 'id')->where('is_active', true)],
+            // El pañolero ve y opera solo su pañol (y las salas): se le asigna uno al crearlo.
+            'storeroom_id' => [Rule::requiredIf(fn () => $this->input('role') === User::ROLE_WAREHOUSE), 'nullable', 'integer', Rule::exists('storerooms', 'id')->where('is_active', true)],
             'career_ids' => ['sometimes', 'array'],
             'career_ids.*' => ['integer', 'distinct', Rule::exists('careers', 'id')->where('is_active', true)],
         ];
@@ -52,6 +53,7 @@ class StoreUserRequest extends FormRequest
     {
         return [
             'storeroom_id.exists' => 'El pañol seleccionado no existe.',
+            'storeroom_id.required' => 'Asigna el pañol del pañolero.',
             'career_ids.array' => 'career_ids debe ser una lista de carreras.',
             'career_ids.*.exists' => 'Una de las carreras seleccionadas no existe.',
             'career_ids.*.distinct' => 'Las carreras no pueden repetirse.',

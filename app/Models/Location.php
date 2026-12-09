@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -175,5 +176,20 @@ class Location extends Model
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /**
+     * Ubicaciones que ve el usuario: un pañolero no ve los pañoles (`tipo` panol) de otro pañol; salas, talleres y
+     * bodegas las ve siempre. Los demás roles ven todo.
+     *
+     * @param  Builder<Location>  $query
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user): void
+    {
+        $storeroomId = $user?->loanStoreroomId();
+
+        if ($storeroomId !== null) {
+            $query->where(fn (Builder $q) => $q->where('tipo', '!=', self::TIPO_PANOL)->orWhere('storeroom_id', $storeroomId));
+        }
     }
 }

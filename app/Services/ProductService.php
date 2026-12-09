@@ -117,6 +117,9 @@ class ProductService
      */
     public function applyFilters(Builder $query, Request $request): Builder
     {
+        // Un pañolero no ve el inventario de otro pañol.
+        $query->visibleTo($request->user());
+
         if ($request->filled('search')) {
             $search = '%'.$request->string('search').'%';
             $query->where(function ($q) use ($search) {

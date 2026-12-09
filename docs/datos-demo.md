@@ -29,6 +29,8 @@ Corre con `php artisan migrate:fresh --seed` en `APP_ENV=local` (destruye la BD 
   inactivo y uno sin carrera. **Los insumos no llevan código de activo.**
 - Prioridad A, B y C; con y sin calibración; un equipo retirado (inactivo, unidades dadas de baja); fotos, código
   maestro y categoría de Oracle en lo comprado con más frecuencia.
+- Dos switches cargados sin cajón en el cajón `SIN-CAJON` del laboratorio de redes (ALNET), sin estante, por
+  reubicar (como los deja la carga masiva).
 
 ## Presupuesto
 | Área | 2025 (cerrado) | 2026 |

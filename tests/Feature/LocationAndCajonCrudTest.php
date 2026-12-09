@@ -153,6 +153,21 @@ class LocationAndCajonCrudTest extends TestCase
         $response->assertJsonValidationErrors(['codigo']);
     }
 
+    public function test_admin_can_create_and_update_location_but_not_delete(): void
+    {
+        Sanctum::actingAs(User::factory()->create([
+            'email' => 'ad_loc_'.uniqid().'@inacap.cl',
+            'role' => User::ROLE_ADMIN,
+            'is_active' => true,
+        ]));
+
+        $id = $this->postJson('/api/locations', ['nombre' => 'Sala Admin', 'tipo' => 'sala'])
+            ->assertCreated()->json('data.id');
+        $this->patchJson("/api/locations/{$id}", ['nombre' => 'Sala Admin 2'])
+            ->assertOk()->assertJsonPath('data.nombre', 'Sala Admin 2');
+        $this->deleteJson("/api/locations/{$id}")->assertForbidden();
+    }
+
     public function test_teacher_cannot_create_locations_or_cajones(): void
     {
         Sanctum::actingAs($this->teacher);

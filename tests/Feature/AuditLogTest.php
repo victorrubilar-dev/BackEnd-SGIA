@@ -7,6 +7,7 @@ use App\Models\EquipmentUnit;
 use App\Models\InvoiceIntake;
 use App\Models\Product;
 use App\Models\Purchase;
+use App\Models\Storeroom;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Laravel\Sanctum\Sanctum;
@@ -44,7 +45,7 @@ class AuditLogTest extends TestCase
             'password' => 'Secreto123', 'password_confirmation' => 'Secreto123',
         ])->assertCreated()->json('data.id');
 
-        $this->patchJson("/api/users/{$id}", ['role' => User::ROLE_WAREHOUSE, 'name' => 'Auditado 2'])->assertOk();
+        $this->patchJson("/api/users/{$id}", ['role' => User::ROLE_WAREHOUSE, 'name' => 'Auditado 2', 'storeroom_id' => Storeroom::default()->id])->assertOk();
         $this->patchJson("/api/users/{$id}/status", ['is_active' => false])->assertOk();
         $this->patchJson("/api/users/{$id}", ['password' => 'Otra12345', 'password_confirmation' => 'Otra12345'])->assertOk();
         $this->deleteJson("/api/users/{$id}")->assertNoContent();

@@ -20,7 +20,8 @@ class LocationFactory extends Factory
         return [
             'storeroom_id' => fn () => Storeroom::default()->id,
             'nombre' => $nombre,
-            'tipo' => fake()->randomElement(['sala', 'panol', 'taller']),
+            // Fijo: un `panol` de otro pañol queda oculto al pañolero (Location::scopeVisibleTo).
+            'tipo' => 'sala',
             'sala' => $nombre,
             'cajon' => 'Cajon-'.fake()->numberBetween(1, 50),
             'descripcion' => fake()->sentence(),

@@ -54,6 +54,8 @@ class LocationController extends Controller
      */
     private function filtered(Builder $query, Request $request): Builder
     {
+        $query->visibleTo($request->user());
+
         if ($request->filled('tipo')) {
             $query->where('tipo', $request->string('tipo'));
         }

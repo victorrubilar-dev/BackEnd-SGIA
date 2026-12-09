@@ -24,7 +24,7 @@ class CajonController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Cajon::with(['location', 'estante', 'creator', 'updater'])->withCount('products');
+        $query = Cajon::with(['location', 'estante', 'creator', 'updater'])->withCount('products')->visibleTo($request->user());
 
         if ($request->filled('location_id')) {
             $query->where('location_id', $request->integer('location_id'));
@@ -80,7 +80,7 @@ class CajonController extends Controller
      */
     public function byCode(string $code): CajonResource|JsonResponse
     {
-        $cajon = Cajon::with('location')->where('barcode', mb_strtoupper(trim($code)))->first();
+        $cajon = Cajon::with('location')->where('barcode', mb_strtoupper(trim($code)))->visibleTo(request()->user())->first();
 
         if ($cajon === null) {
             return response()->json(['message' => "No existe un cajón con el código {$code}."], 404);

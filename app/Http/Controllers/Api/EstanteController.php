@@ -37,7 +37,7 @@ class EstanteController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Estante::with(Estante::mapRelations())->withExists(Estante::criticalStockExists());
+        $query = Estante::with(Estante::mapRelations())->withExists(Estante::criticalStockExists())->visibleTo($request->user());
 
         if ($request->filled('location_id')) {
             $query->where('location_id', $request->integer('location_id'));

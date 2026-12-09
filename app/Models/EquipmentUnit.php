@@ -196,4 +196,16 @@ class EquipmentUnit extends Model
     {
         return $this->belongsTo(User::class, 'updated_by');
     }
+
+    /**
+     * Los de una ubicación que ve el usuario (`Location::scopeVisibleTo`).
+     *
+     * @param  Builder<EquipmentUnit>  $query
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user): void
+    {
+        if ($user?->loanStoreroomId() !== null) {
+            $query->whereHas('cajon.location', fn (Builder $location) => $location->visibleTo($user));
+        }
+    }
 }

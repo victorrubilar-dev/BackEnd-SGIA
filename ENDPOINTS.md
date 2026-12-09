@@ -151,7 +151,7 @@
 | Método | Endpoint | Roles Permitidos | Descripción / Parámetros | Estado |
 |---|---|---|---|:---:|
 | `GET` | `/api/users` | `AD-01` | Listado paginado de usuarios con sus `careers`.<br>**Query Params:** `role`, `area`, `is_active`, `storeroom_id`, `career_id`, `search` (nombre/email), `linkable=1` (solo OC que aún esperan factura: no canceladas y sin ingreso vigente), `per_page` (1-100). | ✅ Implementado |
-| `POST` | `/api/users` | `AD-01` | Crea un nuevo usuario en el sistema.<br>**Body:** `run` (opcional, único), `name`, `email` (único), `role` (`AD-01`, `DIR-01`, `PAN-01`, `PRO-01`), `area` (opcional), `password`, `password_confirmation`, `is_active` (opcional), `storeroom_id` (opcional, pañol por defecto), `career_ids` (opcional, lista de carreras). | ✅ Implementado |
+| `POST` | `/api/users` | `AD-01` | Crea un nuevo usuario en el sistema.<br>**Body:** `run` (opcional, único), `name`, `email` (único), `role` (`AD-01`, `DIR-01`, `PAN-01`, `PRO-01`), `area` (opcional), `password`, `password_confirmation`, `is_active` (opcional), `storeroom_id` (pañol; **obligatorio** si `role` es `PAN-01`, `422` «Asigna el pañol del pañolero.»), `career_ids` (opcional, lista de carreras). | ✅ Implementado |
 | `GET` | `/api/users/{id}` | `AD-01` | Obtiene el detalle de un usuario específico. | ✅ Implementado |
 | `PUT / PATCH` | `/api/users/{id}` | `AD-01` | Actualiza los datos de un usuario (nombre, rol, área, email con validación de unicidad ignorando propio ID, contraseña opcional, `storeroom_id`, `career_ids`: si se envía reemplaza las carreras). | ✅ Implementado |
 | `DELETE` | `/api/users/{id}` | `AD-01` | Elimina un usuario y borra en cascada sus tokens y registros de sesión. | ✅ Implementado |
@@ -210,10 +210,10 @@ Catálogo de carreras con su nivel. El `area` del usuario se une por nombre exac
 
 | Método | Endpoint | Roles Permitidos | Descripción / Parámetros | Estado |
 |---|---|---|---|:---:|
-| `GET` | `/api/locations` | Todos (`auth`) | Listado paginado de ubicaciones (salas, pañoles, talleres). Soporta filtros por `tipo` (`sala`, `panol`, `taller`, `bodega`), `storeroom_id` (ubicaciones de un pañol) y búsqueda por texto (`search`). Incluye conteo y lista de cajones, más auditoría (`created_by`, `updated_by`). | ✅ Implementado |
-| `POST` | `/api/locations` | `DIR-01`, `PAN-01` | Crea una nueva ubicación física.<br>**Body:** `nombre`, `tipo` (`sala`, `panol`, `taller`, `bodega`), `descripcion`, `code` (opcional; se pasa a mayúsculas, `[A-Z0-9]{2,10}`, único: `422` en `code`). Sin `code`, se sugiere desde el nombre (`L-206` → `L206`, `Pañol Central` → `PCENTRAL`) con sufijo numérico si ya existe (`PREDES2`). Registra automáticamente `created_by` y `updated_by`. | ✅ Implementado |
+| `GET` | `/api/locations` | Todos (`auth`) | Listado paginado de ubicaciones (salas, pañoles, talleres). Soporta filtros por `tipo` (`sala`, `panol`, `taller`, `bodega`), `storeroom_id` (ubicaciones de un pañol) y búsqueda por texto (`search`). Incluye conteo y lista de cajones, más auditoría (`created_by`, `updated_by`). `PAN-01` no recibe las de `tipo` `panol` de otro pañol (tampoco sus cajones, estantes, zonas, productos ni unidades; por ID responden `404`). | ✅ Implementado |
+| `POST` | `/api/locations` | `DIR-01`, `PAN-01`, `AD-01` | Crea una nueva ubicación física.<br>**Body:** `nombre`, `tipo` (`sala`, `panol`, `taller`, `bodega`), `descripcion`, `code` (opcional; se pasa a mayúsculas, `[A-Z0-9]{2,10}`, único: `422` en `code`). Sin `code`, se sugiere desde el nombre (`L-206` → `L206`, `Pañol Central` → `PCENTRAL`) con sufijo numérico si ya existe (`PREDES2`). Registra automáticamente `created_by` y `updated_by`. | ✅ Implementado |
 | `GET` | `/api/locations/{id}` | Todos (`auth`) | Detalle de ubicación con todos sus cajones registrados y auditoría. | ✅ Implementado |
-| `PUT / PATCH` | `/api/locations/{id}` | `DIR-01`, `PAN-01` | Actualiza nombre, tipo o descripción de la ubicación. Actualiza `updated_by`. El `code` no se puede cambiar: uno distinto al actual → `422` en `code` («El código de la sala no se puede cambiar.»); igual al actual se ignora. | ✅ Implementado |
+| `PUT / PATCH` | `/api/locations/{id}` | `DIR-01`, `PAN-01`, `AD-01` | Actualiza nombre, tipo o descripción de la ubicación. Actualiza `updated_by`. El `code` no se puede cambiar: uno distinto al actual → `422` en `code` («El código de la sala no se puede cambiar.»); igual al actual se ignora. | ✅ Implementado |
 | `DELETE` | `/api/locations/{id}` | `DIR-01` | Elimina una ubicación y sus cajones asociados. | ✅ Implementado |
 | `GET` | `/api/cajones` | Todos (`auth`) | Listado de cajones/gavetas/compartimientos. Soporta filtros por `location_id` y búsqueda por código/descripción (`search`). Incluye relación de ubicación y auditoría. | ✅ Implementado |
 | `POST` | `/api/cajones` | `DIR-01`, `PAN-01` | Crea un nuevo cajón dentro de una ubicación.<br>**Body:** `location_id`, `codigo` (opcional), `descripcion`, `estante_id`. Sin `codigo` se genera el siguiente libre de la sala: `{código del estante sin EST-}-{n}` (`EST-A1` → `A1-3`) o `CAJ-{n}` sin estante. Calcula `barcode` = `{code de la sala}-{codigo normalizado}` (sin tildes, mayúsculas, lo que no sea `[A-Z0-9]` pasa a `-`: `Mesa 1 Cajón` → `E301-MESA-1-CAJON`). `422` en `codigo` si el normalizado supera 12 caracteres, queda vacío o ya existe en la sala («Ya existe un cajón con el código {CODIGO} en esta sala.»). Registra `created_by` / `updated_by`. | ✅ Implementado |
@@ -585,7 +585,7 @@ Fuente de verdad: `php artisan route:list --path=api` (214 rutas, contando las v
 
 | Método | Endpoint | Roles | Descripción |
 |---|---|---|---|
-| `POST` | `/api/products/import/preview` | `DIR-01`, `PAN-01` | `rows[]` (con `row`) y `assignments`; devuelve estado, errores y coincidencia por fila, y valores desconocidos. No escribe. |
+| `POST` | `/api/products/import/preview` | `DIR-01`, `PAN-01` | `rows[]` (con `row`) y `assignments`; devuelve por fila estado, errores, avisos (`warnings`), `has_units`, `location_id`, `cajon_id` y coincidencia, y valores desconocidos. No escribe. |
 | `POST` | `/api/products/import` | `DIR-01`, `PAN-01` | Igual, con `rows.*.action` (`crear`, `omitir`, `sumar`, `actualizar`). Devuelve contadores y filas con error. 10 por minuto. |
 
 ## Lectura de cotizaciones (implementado, `docs/cotizaciones-lectura-comparacion.md`)

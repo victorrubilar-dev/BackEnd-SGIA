@@ -18,6 +18,9 @@ use Illuminate\Validation\ValidationException;
 
 class EquipmentUnitService
 {
+    /** Código del cajón comodín de cada sala para unidades sin cajón (`looseCajon`). */
+    public const LOOSE_CAJON = 'SIN-CAJON';
+
     public function __construct(
         private readonly StockAlertService $stockAlerts,
         private readonly CodeSequenceService $codes,
@@ -412,6 +415,18 @@ class EquipmentUnitService
     }
 
     /**
+     * Cajón «SIN-CAJON» de la sala, sin estante: ahí quedan las unidades que se cargaron sin cajón
+     * (carga masiva) hasta que se reubiquen.
+     */
+    public function looseCajon(int $locationId, ?int $userId = null): Cajon
+    {
+        return Cajon::firstOrCreate(
+            ['location_id' => $locationId, 'codigo' => self::LOOSE_CAJON],
+            ['descripcion' => 'Unidades cargadas sin cajón; reubícalas en su cajón.', 'created_by' => $userId],
+        );
+    }
+
+    /**
      * Una unidad con historial (préstamos, mantenciones, informes) o prestada no se borra.
      */
     public function hasHistory(EquipmentUnit $unit): bool
@@ -430,6 +445,8 @@ class EquipmentUnitService
      */
     public function applyFilters(Builder $query, Request $request): Builder
     {
+        $query->visibleTo($request->user());
+
         if ($request->filled('product_id')) {
             $query->where('product_id', $request->integer('product_id'));
         }

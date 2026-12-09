@@ -377,9 +377,11 @@ class UserManagementTest extends TestCase
 
         $this->patchJson("/api/users/{$id}", ['career_ids' => [$b->id]])
             ->assertOk()->assertJsonCount(1, 'data.careers')->assertJsonPath('data.careers.0.id', $b->id);
-        // Sin career_ids no se tocan las carreras.
+        // Sin career_ids no se tocan las carreras; un pañolero no queda sin pañol.
         $this->patchJson("/api/users/{$id}", ['name' => 'Pañolero Sur', 'storeroom_id' => null])
-            ->assertOk()->assertJsonCount(1, 'data.careers')->assertJsonPath('data.storeroom_id', null);
+            ->assertUnprocessable()->assertJsonValidationErrors('storeroom_id');
+        $this->patchJson("/api/users/{$id}", ['name' => 'Pañolero Sur'])
+            ->assertOk()->assertJsonCount(1, 'data.careers')->assertJsonPath('data.storeroom_id', $storeroom->id);
 
         $this->getJson("/api/users?career_id={$b->id}")->assertOk()->assertJsonPath('data.0.id', $id);
         $this->getJson("/api/users/{$id}")->assertOk()->assertJsonPath('data.careers.0.code', $b->code);

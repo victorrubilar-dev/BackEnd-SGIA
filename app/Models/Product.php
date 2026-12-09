@@ -213,4 +213,21 @@ class Product extends Model
     {
         return $this->quantity <= $this->stock_minimo;
     }
+
+    /**
+     * Productos que ve el usuario (`Location::scopeVisibleTo`): sin ubicación, en una ubicación visible o con alguna
+     * unidad en una.
+     *
+     * @param  Builder<Product>  $query
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user): void
+    {
+        if ($user?->loanStoreroomId() === null) {
+            return;
+        }
+
+        $query->where(fn (Builder $q) => $q->whereNull('location_id')
+            ->orWhereHas('location', fn ($location) => $location->visibleTo($user))
+            ->orWhereHas('units.cajon.location', fn ($location) => $location->visibleTo($user)));
+    }
 }

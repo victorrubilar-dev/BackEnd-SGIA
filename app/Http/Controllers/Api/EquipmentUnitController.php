@@ -94,7 +94,7 @@ class EquipmentUnitController extends Controller
     {
         Gate::authorize('viewAny', EquipmentUnit::class);
 
-        return new EquipmentUnitResource($this->loadDetail(EquipmentUnit::whereRaw('upper(code) = ?', [mb_strtoupper(trim($code))])->firstOrFail()));
+        return new EquipmentUnitResource($this->loadDetail(EquipmentUnit::whereRaw('upper(code) = ?', [mb_strtoupper(trim($code))])->visibleTo(request()->user())->firstOrFail()));
     }
 
     /**

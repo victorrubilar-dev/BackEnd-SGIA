@@ -84,6 +84,20 @@ Pendiente en el frontend: formulario de producto por tipo (marca y modelo solo e
 ### A12. Revisión antes de entregar un préstamo preparado — Informativo (2026-12-06)
 `GET /api/loans/{id}/review` ya no responde `422` para un préstamo `en_proceso`: propone las unidades ya asignadas (`suggested_units`), ofrece también las disponibles (`available_units`) y `shortage` es `0`. El cambio de último minuto va en `POST /api/loans/{id}/deliver` con `items[].unit_ids`. Detalle en `docs/revision-solicitud-prestamo.md`. Sin cambios de forma.
 
+### A13. Carga masiva: salas por código, cajón opcional y campos nuevos — Hecho en web (2026-12-09)
+- `POST /api/products/import/preview`: cada fila trae además `warnings[]` (no impiden cargar), `has_units`, `location_id` y `cajon_id`.
+- Campos nuevos por fila: `brand`, `model`, `serial_number` (solo equipo o maqueta con cantidad 1), `area` y `oracle_category` (catálogo: `assignments.oracle_category`).
+- `location` cruza por código (`A403`, también `a-403`), nombre completo o la descripción si no se repite. `cajon` por código en la sala o código completo (`A101-A1-1`, que además fija la sala).
+- Cajón que falta o no existe: el insumo queda en la sala sin cajón; las unidades de equipos y maquetas, en el cajón `SIN-CAJON` de la sala (se crea solo, sin estante). Sin sala, error.
+
+### A15. El administrador crea y edita salas — Hecho en web (2026-12-09)
+- `POST /api/locations` y `PUT/PATCH /api/locations/{id}` aceptan también `AD-01` (con `storeroom_id` opcional para elegir el pañol de la sala). Eliminar sigue siendo solo `DIR-01`.
+- Web: Administración → «Salas y pañoles» (`/panoles`) lista pañoles y salas, crea ambos y muestra los usuarios de cada pañol (`GET /api/users?storeroom_id=`).
+
+### A14. El pañolero solo ve su pañol y las salas — Pronto (2026-12-09)
+- `PAN-01` ya no recibe ubicaciones de `tipo` `panol` de otro pañol, ni sus cajones, estantes, zonas, productos o unidades (listados, exportaciones y búsquedas por código). Por ID responden `404`. Salas, talleres y bodegas las ve siempre.
+- `POST /api/users` con `role: PAN-01` exige `storeroom_id`; `PATCH /api/users/{id}` no deja a un pañolero sin pañol (`422`). La web ya lo pide en el formulario.
+
 ## B. Cambios que vienen (rework)
 
 Avisar al frontend **antes** de aplicarlos; ninguno está hecho todavía.

@@ -6,6 +6,7 @@ use App\Models\Cajon;
 use App\Models\Career;
 use App\Models\Category;
 use App\Models\Location;
+use App\Models\OracleCategory;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -107,6 +108,58 @@ class ProductImportTest extends TestCase
         $this->assertNull($router->codigo_activo);
         $this->assertSame('AF-IMP', $router->units()->first()->codigo_activo);
         $this->assertDatabaseMissing('products', ['name' => 'Cable Import']);
+    }
+
+    public function test_rooms_match_by_code_or_description_and_missing_cajon_does_not_block(): void
+    {
+        $room = Location::factory()->create(['code' => 'ZZ901', 'nombre' => 'ZZ901 - Taller Import Único', 'sala' => null]);
+        $cajon = Cajon::factory()->create(['location_id' => $room->id, 'codigo' => 'A1-1']);
+
+        $preview = $this->postJson('/api/products/import/preview', ['rows' => [
+            $this->row(2, ['name' => 'Insumo por código', 'type' => 'insumo', 'quantity' => '3', 'location' => 'zz-901', 'cajon' => 'no-existe']),
+            $this->row(3, ['name' => 'Equipo por descripción', 'type' => 'equipo', 'quantity' => '2', 'location' => 'taller import unico']),
+            $this->row(4, ['name' => 'Equipo por cajón', 'type' => 'equipo', 'quantity' => '1', 'cajon' => $cajon->barcode]),
+        ]])->assertOk();
+
+        $preview->assertJsonPath('rows.0.status', 'nueva')
+            ->assertJsonPath('rows.0.location_id', $room->id)
+            ->assertJsonPath('rows.0.cajon_id', null)
+            ->assertJsonCount(1, 'rows.0.warnings')
+            ->assertJsonPath('rows.1.status', 'nueva')
+            ->assertJsonPath('rows.1.has_units', true)
+            ->assertJsonPath('rows.2.cajon_id', $cajon->id)
+            ->assertJsonPath('rows.2.location_id', $room->id);
+
+        $this->postJson('/api/products/import', ['rows' => [
+            $this->row(2, ['name' => 'Insumo por código', 'type' => 'insumo', 'quantity' => '3', 'location' => 'zz-901', 'cajon' => 'no-existe']),
+            $this->row(3, ['name' => 'Equipo por descripción', 'type' => 'equipo', 'quantity' => '2', 'location' => 'taller import unico']),
+        ]])->assertOk()->assertJsonPath('created', 2);
+
+        $supply = Product::where('name', 'Insumo por código')->firstOrFail();
+        $this->assertSame([$room->id, null], [$supply->location_id, $supply->cajon_id]);
+
+        $loose = Product::where('name', 'Equipo por descripción')->firstOrFail()->units()->with('cajon')->get();
+        $this->assertCount(2, $loose);
+        $this->assertSame(['SIN-CAJON', $room->id], [$loose[0]->cajon->codigo, $loose[0]->cajon->location_id]);
+    }
+
+    public function test_imports_brand_model_serial_area_and_oracle_category(): void
+    {
+        $oracle = OracleCategory::create(['name' => 'Equipos de red import']);
+
+        $this->postJson('/api/products/import', ['rows' => [
+            $this->row(2, ['name' => 'Router con serie', 'type' => 'equipo', 'quantity' => '1', 'location' => 'Sala Import', 'cajon' => 'IMP-1',
+                'brand' => 'Cisco', 'model' => 'ISR 1100', 'serial_number' => 'SN-IMP-1', 'area' => 'Redes', 'oracle_category' => 'equipos de red import']),
+            $this->row(3, ['name' => 'Switch con serie', 'type' => 'equipo', 'quantity' => '2', 'location' => 'Sala Import', 'serial_number' => 'SN-IMP-2']),
+            $this->row(4, ['name' => 'Maqueta con marca', 'type' => 'maqueta', 'quantity' => '1', 'location' => 'Sala Import', 'brand' => 'X']),
+        ]])->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('errors.0.row', 3)
+            ->assertJsonPath('errors.1.row', 4);
+
+        $router = Product::where('name', 'Router con serie')->firstOrFail();
+        $this->assertSame(['Cisco', 'ISR 1100', 'Redes', $oracle->id], [$router->brand, $router->model, $router->area, $router->oracle_category_id]);
+        $this->assertSame('SN-IMP-1', $router->units()->first()->serial_number);
     }
 
     public function test_only_warehouse_and_director_can_import(): void

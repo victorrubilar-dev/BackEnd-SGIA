@@ -467,6 +467,8 @@ class DemoSeeder extends Seeder
         $this->invoiceCases($director, $products, $budgets, $careers);
         $this->access($teachers);
         $this->dashboards();
+        // Al final: no altera el azar de lo anterior y el cajón SIN-CAJON queda sin estante.
+        $this->looseUnits($locations);
         $this->defensa();
 
         $this->command?->info(sprintf(
@@ -1618,6 +1620,15 @@ class DemoSeeder extends Seeder
         if ($oracle = OracleCategory::query()->orderBy('id')->first()) {
             Product::whereKey([$products['notebook']->id, $products['tablet']->id, $products['nas']->id, $products['imac']->id])->update(['oracle_category_id' => $oracle->id]);
         }
+    }
+
+    /**
+     * Unidades cargadas sin cajón (carga masiva, `docs/carga-masiva-inventario.md`): dos switches recién llegados
+     * en el cajón «SIN-CAJON» del laboratorio de redes, por reubicar.
+     */
+    private function looseUnits(Collection $locations): void
+    {
+        $this->addUnits('switch', 2, $this->units->looseCajon($locations['ALNET']->id, $this->admin));
     }
 
     /**
