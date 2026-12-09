@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AnnualBudget;
 use App\Models\Product;
 use App\Models\PurchaseRequest;
 use App\Models\User;
@@ -61,6 +62,12 @@ class PurchaseRequestTest extends TestCase
             'annual_budget_id' => $this->budget->id,
             'items' => [['product_id' => $product->id, 'quantity' => 0], ['product_id' => $product->id, 'quantity' => 1]],
         ])->assertStatus(422)->assertJsonValidationErrors(['items.0.quantity', 'items.0.product_id']);
+
+        $lastYear = AnnualBudget::factory()->create(['year' => now()->year - 1]);
+        $this->postJson('/api/purchase-requests', [
+            'annual_budget_id' => $lastYear->id,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonValidationErrors(['annual_budget_id']);
     }
 
     public function test_only_director_writes_and_readers_can_list(): void

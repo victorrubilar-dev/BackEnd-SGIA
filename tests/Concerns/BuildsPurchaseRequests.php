@@ -26,6 +26,7 @@ trait BuildsPurchaseRequests
     {
         $this->director = User::factory()->create(['role' => User::ROLE_DIRECTOR, 'is_active' => true]);
         $this->budget = AnnualBudget::factory()->create([
+            'year' => now()->year,
             'initial_amount' => $budgetAmount, 'available_amount' => $budgetAmount, 'reserved_amount' => 0,
         ]);
     }

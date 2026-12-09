@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdatePurchaseRequestRequest extends FormRequest
 {
@@ -14,7 +15,8 @@ class UpdatePurchaseRequestRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'annual_budget_id' => ['sometimes', 'integer', 'exists:annual_budgets,id'],
+            // Solo el presupuesto del año en curso: los de años anteriores quedan como historial.
+            'annual_budget_id' => ['sometimes', 'integer', Rule::exists('annual_budgets', 'id')->where('year', now()->year)],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
             ...PurchaseRequestItemRules::rules(required: false),
         ];
@@ -23,7 +25,7 @@ class UpdatePurchaseRequestRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'annual_budget_id.exists' => 'El presupuesto no existe.',
+            'annual_budget_id.exists' => 'El presupuesto no existe o no es del año en curso.',
             ...PurchaseRequestItemRules::messages(),
         ];
     }
