@@ -41,6 +41,8 @@ for try in $(seq 60); do
   if flock storage/app/.deploy.lock sudo -u www-data php artisan migrate --force; then break; fi
   [ "$try" = 60 ] && exit 1
   sleep 20
+  # systemd-resolved guarda el NXDOMAIN de antes de que sync_db_record cree el registro (visto el 2026-12-08).
+  resolvectl flush-caches || true
 done
 # Siembra solo con la BD vacía: DatabaseSeeder reescribe la clave del admin y no debe correr en cada arranque.
 mkdir -p /opt/sgia

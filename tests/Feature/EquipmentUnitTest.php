@@ -147,6 +147,8 @@ class EquipmentUnitTest extends TestCase
             ->assertJsonPath('data.storeroom.id', $unit->cajon->location->storeroom_id)
             ->assertJsonPath('data.product.id', $unit->product_id)
             ->assertJsonPath('data.active_loan', null);
+        // Escrito a mano en minúscula también lo encuentra.
+        $this->getJson('/api/equipment-units/by-code/maq-ap-000007')->assertOk()->assertJsonPath('data.id', $unit->id);
         $this->getJson('/api/equipment-units/by-code/NO-EXISTE')->assertNotFound();
     }
 

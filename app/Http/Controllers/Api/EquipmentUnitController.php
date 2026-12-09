@@ -88,13 +88,13 @@ class EquipmentUnitController extends Controller
     }
 
     /**
-     * GET /api/equipment-units/by-code/{code}
+     * GET /api/equipment-units/by-code/{code}: sin distinguir mayúsculas (como `/cajones/by-code`).
      */
     public function byCode(string $code): EquipmentUnitResource
     {
         Gate::authorize('viewAny', EquipmentUnit::class);
 
-        return new EquipmentUnitResource($this->loadDetail(EquipmentUnit::where('code', $code)->firstOrFail()));
+        return new EquipmentUnitResource($this->loadDetail(EquipmentUnit::whereRaw('upper(code) = ?', [mb_strtoupper(trim($code))])->firstOrFail()));
     }
 
     /**

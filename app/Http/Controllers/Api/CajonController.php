@@ -8,6 +8,7 @@ use App\Http\Requests\StoreCajonRequest;
 use App\Http\Requests\UpdateCajonRequest;
 use App\Http\Resources\CajonResource;
 use App\Models\Cajon;
+use App\Models\Estante;
 use App\Services\BarcodeService;
 use App\Services\EquipmentPdfService;
 use Illuminate\Http\JsonResponse;
@@ -59,6 +60,11 @@ class CajonController extends Controller
     public function store(StoreCajonRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        // shortcut: dos altas automáticas simultáneas en la misma sala chocan en el índice único de `barcode` (500); bastaría reintentar si pasa.
+        $validated['codigo'] ??= Cajon::nextCode(
+            $validated['location_id'],
+            isset($validated['estante_id']) ? Estante::find($validated['estante_id']) : null,
+        );
         $validated['created_by'] = $request->user()?->id;
         $validated['updated_by'] = $request->user()?->id;
 

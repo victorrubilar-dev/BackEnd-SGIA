@@ -240,6 +240,12 @@ class IncidentReportTest extends TestCase
             ->assertJsonPath('data.product_id', $supply->id)
             ->assertJsonPath('data.equipment_unit_id', null);
 
+        // Sin distinguir mayúsculas ni espacios: el código puede venir escrito a mano.
+        $this->postJson('/api/incident-reports', $this->payload(['equipment_code' => ' '.strtolower($unit->code).' ']))
+            ->assertCreated()->assertJsonPath('data.equipment_unit_id', $unit->id);
+        $this->postJson('/api/incident-reports', $this->payload(['equipment_code' => strtolower($supply->barcode)]))
+            ->assertCreated()->assertJsonPath('data.product_id', $supply->id);
+
         $this->postJson('/api/incident-reports', $this->payload(['equipment_code' => 'NO-EXISTE-1']))
             ->assertStatus(422)->assertJsonValidationErrors('equipment_code');
         $this->postJson('/api/incident-reports', $this->payload(['equipment_code' => $unit->product->barcode]))

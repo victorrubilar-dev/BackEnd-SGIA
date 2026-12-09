@@ -681,6 +681,11 @@ Aditivo: `POST /api/me/reports/email` con `{ report_id, title, path, params, fro
 Aditivo: `UserResource` (y `GET /api/me`) trae `run` (`12345678-9` o `null`). `POST /api/users` y `PATCH /api/users/{id}` aceptan `run` opcional: RUN chileno válido (con o sin puntos), único; `''` lo quita; `422` en `errors.run` si es inválido o está repetido. El formulario de usuarios de la web ya lo pedía al crear (antes se ignoraba) y no deja editarlo.
 
 
+## Código automático de cajones (dic 2026)
+
+Aditivo: `POST /api/cajones` acepta `codigo` vacío u omitido y genera el siguiente libre de la sala: `{código del estante sin EST-}-{n}` (`EST-A1` → `A1-3`) o `CAJ-{n}` sin estante. La respuesta trae el `codigo` y `barcode` generados. Con `codigo` todo sigue igual. La web ofrece «Automático / Manual» en «Nuevo cajón / gaveta».
+
+
 ## Solicitud de compra solo con presupuesto del año (dic 2026)
 
 `POST /api/purchase-requests` y `PATCH /api/purchase-requests/{id}` rechazan (`422` en `errors.annual_budget_id`) un presupuesto que no sea del año en curso. La web filtra el selector de presupuesto al año actual en la solicitud y en la factura directa; el filtro de la lista de facturas sigue mostrando todos los años.

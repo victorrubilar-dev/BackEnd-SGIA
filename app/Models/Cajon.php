@@ -72,6 +72,24 @@ class Cajon extends Model
         return $locationCode.'-'.rtrim(substr(static::normalizeCode($codigo), 0, self::CODE_MAX_LENGTH), '-');
     }
 
+    /**
+     * Siguiente código libre de la sala cuando no se escribe uno (`docs/codigos-ubicacion.md`):
+     * `{estante sin EST-}-{n}` (`EST-A1` → `A1-3`), o `CAJ-{n}` si el cajón no va en un estante.
+     */
+    public static function nextCode(int $locationId, ?Estante $estante): string
+    {
+        $prefix = $estante ? preg_replace('/^EST-/', '', static::normalizeCode($estante->codigo)) : '';
+        // 9 caracteres + `-n` caben en los 12 hasta el cajón 99 de un mismo estante.
+        $prefix = rtrim(substr($prefix ?: 'CAJ', 0, 9), '-');
+        $pattern = '/^'.preg_quote($prefix, '/').'-(\d+)$/';
+
+        $last = static::where('location_id', $locationId)->pluck('codigo')
+            ->map(fn (string $codigo) => preg_match($pattern, static::normalizeCode($codigo), $m) ? (int) $m[1] : 0)
+            ->max() ?? 0;
+
+        return $prefix.'-'.($last + 1);
+    }
+
     /** @return BelongsTo<Location, $this> */
     public function location(): BelongsTo
     {

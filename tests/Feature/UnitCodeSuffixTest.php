@@ -105,6 +105,11 @@ class UnitCodeSuffixTest extends TestCase
         $this->patchJson("/api/equipment-units/{$third}", ['codigo_activo' => 'AF-9'])->assertOk();
         $this->assertSame([null, 'AF-9-02', 'AF-9-03'], $this->assetCodes($product));
 
+        // Un valor ya sufijado no puede pasar a ser la base de otra unidad: repetiría `AF-9-02`.
+        $this->patchJson("/api/equipment-units/{$first}", ['codigo_activo' => 'AF-9-02'])
+            ->assertUnprocessable()->assertJsonValidationErrors('codigo_activo');
+        $this->assertSame([null, 'AF-9-02', 'AF-9-03'], $this->assetCodes($product));
+
         // En otro producto el mismo código va sin sufijo.
         $other = $this->product();
         $this->assertSame('AF-9', $this->addUnits($other, 1, ['codigo_activo' => 'AF-9'])[0]['codigo_activo']);
@@ -119,6 +124,9 @@ class UnitCodeSuffixTest extends TestCase
         $this->assertSame(["{$tag}-01", "{$tag}-02"], $this->assetCodes($product));
         $this->getJson("/api/equipment-units?search={$tag}")->assertOk()->assertJsonCount(2, 'data');
         $this->getJson("/api/products?search={$tag}")->assertOk()->assertJsonPath('data.0.id', $product->id);
+        // También por el código de la unidad (con sufijo), sin distinguir mayúsculas.
+        $unitCode = $product->units()->value('code');
+        $this->getJson('/api/products?search='.strtolower($unitCode))->assertOk()->assertJsonPath('data.0.id', $product->id);
 
         $response = $this->get("/api/products/export?search={$tag}")->assertOk();
         $this->assertSame(["{$tag}-01", "{$tag}-02"], array_column($this->xlsxRecords($response, 'Unidades'), 'Código de activo'));

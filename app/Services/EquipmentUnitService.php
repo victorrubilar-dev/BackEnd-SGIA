@@ -373,21 +373,28 @@ class EquipmentUnitService
                 ->where('codigo_activo_base', $code)
                 ->whereKeyNot($unit->id);
             $seq = (int) $siblings->max('codigo_activo_seq') + 1;
+            $touched = [$seq > 1 ? sprintf('%s-%02d', $code, $seq) : $code];
 
             if ($seq > 1) {
                 // La que lo tenía sola (sin sufijo) recibe el suyo.
-                (clone $siblings)->where('codigo_activo', $code)->get()->each(
-                    fn (EquipmentUnit $first) => $first->forceFill([
-                        'codigo_activo' => sprintf('%s-%02d', $code, $first->codigo_activo_seq),
-                    ])->save()
-                );
+                (clone $siblings)->where('codigo_activo', $code)->get()->each(function (EquipmentUnit $first) use ($code, &$touched) {
+                    $first->forceFill(['codigo_activo' => $touched[] = sprintf('%s-%02d', $code, $first->codigo_activo_seq)])->save();
+                });
             }
 
             $unit->forceFill([
-                'codigo_activo' => $seq > 1 ? sprintf('%s-%02d', $code, $seq) : $code,
+                'codigo_activo' => $touched[0],
                 'codigo_activo_base' => $code,
                 'codigo_activo_seq' => $seq,
             ])->save();
+
+            // Un valor ya sufijado (`AF-9-02`) como base nueva, o un sufijo que choca con él, repetiría el código en el producto.
+            $repeated = EquipmentUnit::where('product_id', $unit->product_id)->whereIn('codigo_activo', $touched)->select('codigo_activo')
+                ->groupBy('codigo_activo')->havingRaw('count(*) > 1')->exists();
+
+            if ($repeated) {
+                throw ValidationException::withMessages(['codigo_activo' => 'Ese código de activo ya lo tiene otra unidad de este equipo.']);
+            }
         });
     }
 

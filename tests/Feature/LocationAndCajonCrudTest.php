@@ -115,6 +115,25 @@ class LocationAndCajonCrudTest extends TestCase
         ]);
     }
 
+    public function test_cajon_without_codigo_gets_next_automatic_code(): void
+    {
+        Sanctum::actingAs($this->warehouse);
+
+        $location = Location::factory()->create();
+        $estante = Estante::factory()->create(['location_id' => $location->id, 'codigo' => 'EST-A1']);
+        Cajon::factory()->create(['location_id' => $location->id, 'estante_id' => $estante->id, 'codigo' => 'a1 2']);
+        Cajon::factory()->create(['location_id' => $location->id, 'codigo' => 'CAJ-1']);
+
+        $this->postJson('/api/cajones', ['location_id' => $location->id, 'estante_id' => $estante->id])
+            ->assertCreated()->assertJsonPath('data.codigo', 'A1-3');
+        $this->postJson('/api/cajones', ['location_id' => $location->id, 'codigo' => ''])
+            ->assertCreated()->assertJsonPath('data.codigo', 'CAJ-2');
+
+        $other = Location::factory()->create();
+        $this->postJson('/api/cajones', ['location_id' => $other->id])
+            ->assertCreated()->assertJsonPath('data.codigo', 'CAJ-1');
+    }
+
     public function test_duplicate_cajon_code_in_same_location_is_rejected(): void
     {
         Sanctum::actingAs($this->warehouse);

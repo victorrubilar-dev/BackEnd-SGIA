@@ -95,13 +95,15 @@ class IncidentReportService
             return [null, null];
         }
 
-        $unit = EquipmentUnit::with('product')->where('code', $code)->first();
+        // Sin distinguir mayúsculas: el código puede venir escrito a mano.
+        $code = mb_strtoupper(trim($code));
+        $unit = EquipmentUnit::with('product')->whereRaw('upper(code) = ?', [$code])->first();
 
         if ($unit) {
             return [Product::find($unit->product_id), $unit];
         }
 
-        $product = Product::where('barcode', $code)->first();
+        $product = Product::whereRaw('upper(barcode) = ?', [$code])->first();
 
         if (! $product) {
             throw ValidationException::withMessages(['equipment_code' => 'No existe un equipo con ese código.']);

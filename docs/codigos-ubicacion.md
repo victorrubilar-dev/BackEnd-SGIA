@@ -42,6 +42,7 @@
 
 - Valor: `{locations.code}-{codigo normalizado}`. Normalización del `codigo`: sin tildes, mayúsculas, todo lo que no sea `[A-Z0-9]` pasa a `-`, sin guiones repetidos ni en los extremos (`Mesa 1 Cajón` → `MESA-1-CAJON`).
 - El primer guion siempre separa sala y cajón, porque el código de sala no lleva guiones. Para escanear se busca el código completo; no hace falta separarlo.
+- **Código automático** (dic 2026): si `POST /api/cajones` llega sin `codigo`, se usa el siguiente libre de la sala: `{código del estante sin EST-}-{n}` (`EST-A1` → `A1-1`, `A1-2`…, la misma convención de los datos de demostración) o `CAJ-{n}` si no va en un estante. El prefijo se corta a 9 caracteres para que quepa hasta el cajón 99.
 - Se calcula al crear el cajón y se recalcula si cambia su `codigo` o su sala.
 - El `codigo` normalizado tiene como máximo **12 caracteres** (código completo ≤ 23), para que el Code128 quepa en la etiqueta de 50 mm. `422` en `codigo` si se pasa.
 - Si el `codigo` normalizado queda vacío (`---`): `422` en `codigo`: «El código del cajón debe tener al menos una letra o un número.» (agregado en la Fase 1).
