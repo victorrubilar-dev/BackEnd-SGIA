@@ -14,6 +14,7 @@ use App\Http\Resources\CajonResource;
 use App\Http\Resources\LocationResource;
 use App\Http\Resources\ProductResource;
 use App\Models\Cajon;
+use App\Models\EquipmentUnit;
 use App\Models\Product;
 use App\Reports\ProductsReport;
 use App\Reports\ReportExporter;
@@ -44,6 +45,15 @@ class ProductController extends Controller
         if ($request->filled('storeroom_id')) {
             $storeroomId = $request->integer('storeroom_id');
             $query->withCount(['units as available_in_storeroom' => fn ($units) => $units->availableInStoreroom($storeroomId)]);
+
+            // Catálogo de solicitudes: primero lo que tiene existencias en el pañol (misma regla que available_in_storeroom).
+            $units = EquipmentUnit::query()->selectRaw('count(*)')
+                ->whereColumn('equipment_units.product_id', 'products.id')
+                ->availableInStoreroom($storeroomId);
+            $query->orderByRaw(
+                '(CASE WHEN products.type IN (?, ?) THEN ('.$units->toSql().') ELSE products.quantity END) > 0 DESC',
+                [Product::TYPE_EQUIPMENT, Product::TYPE_SCALE_MODEL, ...$units->getBindings()],
+            );
         }
 
         $perPage = $this->perPage($request);

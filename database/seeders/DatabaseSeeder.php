@@ -52,7 +52,7 @@ class DatabaseSeeder extends Seeder
         foreach ([
             config('sgia.seed_director_email') => ['Director de Carrera', User::ROLE_DIRECTOR],
             'panol@sgia.cl' => ['Pañolero', User::ROLE_WAREHOUSE],
-            'docente@sgia.cl' => ['Docente', User::ROLE_TEACHER],
+            config('sgia.seed_teacher_email') => [config('sgia.seed_teacher_name'), User::ROLE_TEACHER],
         ] as $email => [$name, $role]) {
             User::updateOrCreate(
                 ['email' => $email],

@@ -27,7 +27,7 @@ class StoreLoanCheckinRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required_without:items.*.product_id', 'nullable', 'integer'],
             'items.*.product_id' => ['required_without:items.*.item_id', 'nullable', 'integer'],
-            'items.*.condition' => ['required', 'string', Rule::in(['bueno', 'optimo', 'regular', 'dañado', 'danado', 'extraviado'])],
+            'items.*.condition' => ['required', 'string', Rule::in(['bueno', 'optimo', 'regular', 'dañado', 'danado', 'extraviado', 'consumido'])],
             'items.*.damaged' => ['nullable', 'boolean'],
             // Equipos y maquetas: quedan en reparación con una mantención correctiva abierta, sin cajón.
             'items.*.send_to_maintenance' => ['sometimes', 'boolean'],
@@ -39,6 +39,8 @@ class StoreLoanCheckinRequest extends FormRequest
             // Detalle del daño: nota técnica de la mantención que se abre.
             'items.*.units.*.notes' => ['nullable', 'string', 'max:1000'],
             'items.*.cajon_id' => ['nullable', 'integer', 'exists:cajones,id'],
+            // Solo con `consumido`: cuántos se gastaron (por defecto, todo lo prestado); el resto vuelve a su cajón.
+            'items.*.consumed_quantity' => ['nullable', 'integer', 'min:1'],
         ];
     }
 
@@ -56,6 +58,8 @@ class StoreLoanCheckinRequest extends FormRequest
             'items.*.units.*.cajon_id.exists' => 'El cajón escaneado no existe.',
             'items.*.cajon_id.integer' => 'El cajón debe ser un número.',
             'items.*.cajon_id.exists' => 'El cajón escaneado no existe.',
+            'items.*.consumed_quantity.integer' => 'La cantidad consumida debe ser un número entero.',
+            'items.*.consumed_quantity.min' => 'Indica al menos 1 insumo consumido.',
             'items.*.units.*.notes.max' => 'El detalle del daño no puede superar los 1000 caracteres.',
         ];
     }

@@ -32,6 +32,7 @@ final class PdfLabels
         'regular' => 'Regular',
         'danado' => 'Dañado',
         'extraviado' => 'Extraviado',
+        'consumido' => 'Consumido',
         'atrasado' => 'Atrasado',
         // Informes de novedades
         'falla' => 'Falla',
@@ -66,7 +67,7 @@ final class PdfLabels
     private const TONES = [
         'ok' => ['disponible', 'devuelto', 'procesado', 'resuelto', 'reparado', 'bueno', 'finalizada', 'operativo', 'leve'],
         'info' => ['prestado', 'en_maqueta', 'en_revision', 'en_proceso', 'en_curso', 'reportado'],
-        'warn' => ['en_reparacion', 'gastado', 'pendiente', 'regular', 'media', 'mantencion'],
+        'warn' => ['en_reparacion', 'gastado', 'consumido', 'pendiente', 'regular', 'media', 'mantencion'],
         'danger' => ['rechazado', 'danado', 'extraviado', 'critica', 'dado_de_baja', 'atrasado', 'baja', 'falla'],
     ];
 

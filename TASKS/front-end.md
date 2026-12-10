@@ -712,3 +712,7 @@ Aditivo, solo push (sin cambios de rutas ni de recursos):
 - `POST /api/loans/checkin` avisa al docente solicitante cuando la devolución cierra el préstamo (las parciales no): `LoanStatusNotification` («Se registró la devolución de tu préstamo PR-…», más «N ítem(s) quedaron como dañados/extraviados»), `data.type = "loan_status"`.
 - La app móvil registra el dispositivo también para `DIR-01` (`POST /api/devices` ya admitía todos los roles). Al tocar `incident_report`, el docente abre «Novedades».
 
+
+## Devolución: insumo consumido (dic 2026)
+
+- `POST /api/loans/checkin` acepta `condition: "consumido"` solo en insumos, con `consumed_quantity` opcional (por defecto, todo lo prestado; más que lo prestado: `422` en `items.{i}.consumed_quantity`). Lo consumido no reintegra stock ni suma a `quantity_written_off` (se gastó en clases); el resto vuelve al stock y pide `cajon_id`. Si se consumió todo, no lleva cajón. El ítem del préstamo trae `consumed_quantity` (0 salvo en lo consumido). En un equipo o maqueta responde `422` en `items.{i}.condition`. El ítem queda con `return_condition = "consumido"` y el aviso al docente suma «N insumo(s) se registraron como consumidos».

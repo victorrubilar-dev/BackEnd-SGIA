@@ -23,7 +23,7 @@ Roles: los mismos del listado (todos los autenticados).
 
 - `storeroom_id` es opcional y se combina con los filtros actuales.
 - No excluye productos: un producto sin disponibilidad en ese pañol sigue en la lista con `available_in_storeroom: 0`, para que el panel pueda mostrarlo deshabilitado.
-- Con `storeroom_id`, cada producto suma el campo `available_in_storeroom` (entero).
+- Con `storeroom_id`, cada producto suma el campo `available_in_storeroom` (entero) y la lista trae primero los que tienen existencias en ese pañol (dic 2026: el catálogo del docente nunca abre con un producto agotado); dentro de cada grupo, el orden de siempre (`created_at` desc).
 - Sin `storeroom_id`, la respuesta queda exactamente como hoy, sin esa clave.
 - `quantity` no cambia en ningún caso: sigue siendo el total del producto.
 

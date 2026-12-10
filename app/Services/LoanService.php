@@ -697,13 +697,15 @@ class LoanService
      * Registra la devolución de uno o más ítems de un préstamo entregado.
      *
      * Por ítem: `bueno`/`regular` reintegran el stock; `danado` suma a
-     * `quantity_in_repair`; `extraviado` suma a `quantity_written_off`. Cuando
+     * `quantity_in_repair`; `extraviado` suma a `quantity_written_off`; `consumido` (solo insumos)
+     * se gastó en clases: `consumed_quantity` (por defecto, todo lo prestado) sale del inventario sin
+     * contar como baja y el resto vuelve al stock, a su cajón. Cuando
      * todos los ítems fueron devueltos el préstamo queda con `returned_at`.
      *
      * Devolución con escaneo (`docs/codigos-ubicacion.md`): equipos y maquetas envían
      * `units: [{id, cajon_id}]` (solo se devuelven esas; la unidad queda en el cajón
      * escaneado) e insumos `cajon_id` (debe ser su cajón registrado o, si no tenía, se
-     * registra). `extraviado` no lleva cajón. El cajón debe ser del pañol del préstamo.
+     * registra). `extraviado` y lo consumido por completo no llevan cajón. El cajón debe ser del pañol del préstamo.
      * `send_to_maintenance` (solo equipos y maquetas): las unidades quedan `danado`, sin cajón, con
      * una mantención correctiva abierta y ligada a su informe de novedades abierto, si lo hay.
      *
@@ -750,6 +752,12 @@ class LoanService
                     ]);
                 }
 
+                if ($condition === LoanItem::CONDITION_CONSUMED && $item->product?->hasUnits()) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.condition" => "Solo los insumos se marcan como consumidos; \"{$item->name}\" es un equipo o maqueta.",
+                    ]);
+                }
+
                 if ($item->product?->hasUnits()) {
                     $this->checkinUnits($loan, $item, $row['units'] ?? [], $condition, $operator, $index, $seenUnits, $cajones, $toMaintenance);
                     $touchedProducts[$item->product_id] = $item->product;
@@ -765,14 +773,16 @@ class LoanService
 
                 $seen[] = $item->id;
 
-                $cajon = $this->supplyCajon($item, $row, $condition, $index, $cajones);
+                $consumed = $this->consumedQuantity($item, $row, $condition, $index);
+                $cajon = $consumed === (int) $item->quantity ? null : $this->supplyCajon($item, $row, $condition, $index, $cajones);
 
-                $this->restoreItem($item, $condition, $cajon);
+                $this->restoreItem($item, $condition, $cajon, $consumed);
 
                 $item->forceFill([
                     'returned_at' => now(),
                     'return_condition' => $condition,
                     'returned_quantity' => $item->quantity,
+                    'consumed_quantity' => $consumed,
                 ])->save();
             }
 
@@ -808,12 +818,16 @@ class LoanService
         $message = "Se registró la devolución de tu préstamo {$loan->code}.";
         $damaged = $loan->items->where('return_condition', LoanItem::CONDITION_DAMAGED)->count();
         $lost = $loan->items->where('return_condition', LoanItem::CONDITION_LOST)->count();
+        $consumed = $loan->items->where('return_condition', LoanItem::CONDITION_CONSUMED)->count();
 
         if ($damaged > 0) {
             $message .= " {$damaged} ítem(s) quedaron como dañados.";
         }
         if ($lost > 0) {
             $message .= " {$lost} ítem(s) quedaron como extraviados.";
+        }
+        if ($consumed > 0) {
+            $message .= " {$consumed} insumo(s) se registraron como consumidos.";
         }
 
         return $message;
@@ -861,7 +875,7 @@ class LoanService
     }
 
     /**
-     * Cajón escaneado para un insumo: obligatorio salvo `extraviado` y, si el producto ya tiene
+     * Cajón escaneado para un insumo: obligatorio salvo `extraviado` (o todo consumido, ver checkin) y, si el producto ya tiene
      * cajón, debe ser ese (para guardarlo en otro lado se usa «Reubicar»). Los insumos no se
      * controlan por pañol: su cajón registrado puede estar en otro pañol que el del préstamo.
      *
@@ -1061,6 +1075,7 @@ class LoanService
             'optimo', 'bueno' => LoanItem::CONDITION_GOOD,
             'regular' => LoanItem::CONDITION_REGULAR,
             'dañado', 'danado' => LoanItem::CONDITION_DAMAGED,
+            'consumido' => LoanItem::CONDITION_CONSUMED,
             default => LoanItem::CONDITION_LOST,
         };
 
@@ -1070,11 +1085,35 @@ class LoanService
     }
 
     /**
-     * Devuelve el ítem al inventario según su condición.
+     * Cuántos insumos se gastaron: 0 salvo `consumido` (por defecto, todo lo prestado).
+     *
+     * @param  array<string, mixed>  $row
+     *
+     * @throws ValidationException si supera lo prestado
      */
-    private function restoreItem(LoanItem $item, string $condition, ?Cajon $cajon = null): void
+    private function consumedQuantity(LoanItem $item, array $row, string $condition, int $index): int
     {
-        if ($item->product_id === null) {
+        if ($condition !== LoanItem::CONDITION_CONSUMED) {
+            return 0;
+        }
+
+        $consumed = (int) ($row['consumed_quantity'] ?? $item->quantity);
+
+        if ($consumed > $item->quantity) {
+            throw ValidationException::withMessages([
+                "items.{$index}.consumed_quantity" => "Se prestaron {$item->quantity} de \"{$item->name}\"; no se pueden consumir {$consumed}.",
+            ]);
+        }
+
+        return $consumed;
+    }
+
+    /**
+     * Devuelve el ítem al inventario según su condición; lo consumido ya salió del stock al entregarse.
+     */
+    private function restoreItem(LoanItem $item, string $condition, ?Cajon $cajon = null, int $consumed = 0): void
+    {
+        if ($item->product_id === null || $consumed === (int) $item->quantity) {
             return;
         }
 
@@ -1087,7 +1126,7 @@ class LoanService
         match ($condition) {
             LoanItem::CONDITION_DAMAGED => $product->quantity_in_repair += $item->quantity,
             LoanItem::CONDITION_LOST => $product->quantity_written_off += $item->quantity,
-            default => $product->quantity += $item->quantity,
+            default => $product->quantity += $item->quantity - $consumed,
         };
 
         // Insumo sin cajón registrado: queda en el cajón escaneado al devolverlo.

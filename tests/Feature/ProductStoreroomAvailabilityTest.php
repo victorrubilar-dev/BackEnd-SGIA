@@ -114,6 +114,30 @@ class ProductStoreroomAvailabilityTest extends TestCase
         $this->assertSame(20, $this->row("storeroom_id={$this->storeroom->id}", $supply)['available_in_storeroom']);
     }
 
+    public function test_products_with_stock_in_the_storeroom_come_first(): void
+    {
+        $equipped = $this->equipment();
+        EquipmentUnit::factory()->create(['product_id' => $equipped->id, 'cajon_id' => $this->cajon->id]);
+        $this->sync($equipped);
+        $supply = Product::factory()->supply()->create(['quantity' => 4, 'is_active' => true]);
+        // Creados después: sin el orden por existencias quedarían primero (created_at desc).
+        $this->travel(1)->minute();
+        $elsewhere = $this->equipment();
+        EquipmentUnit::factory()->create(['product_id' => $elsewhere->id, 'cajon_id' => $this->otherCajon->id]);
+        $this->sync($elsewhere);
+        $emptySupply = Product::factory()->supply()->create(['quantity' => 0, 'is_active' => true]);
+
+        Sanctum::actingAs(User::factory()->create(['role' => User::ROLE_TEACHER, 'is_active' => true]));
+        $rows = collect($this->getJson("/api/products?per_page=100&storeroom_id={$this->storeroom->id}")->assertOk()->json('data'));
+        $ids = $rows->pluck('id');
+
+        $lastWithStock = max($ids->search($equipped->id), $ids->search($supply->id));
+        $this->assertLessThan($ids->search($elsewhere->id), $lastWithStock);
+        $this->assertLessThan($ids->search($emptySupply->id), $lastWithStock);
+        $hasStock = $rows->map(fn ($p) => $p['available_in_storeroom'] > 0)->all();
+        $this->assertSame(collect($hasStock)->sortDesc()->values()->all(), $hasStock);
+    }
+
     public function test_key_is_absent_without_storeroom_id(): void
     {
         $product = $this->equipment();

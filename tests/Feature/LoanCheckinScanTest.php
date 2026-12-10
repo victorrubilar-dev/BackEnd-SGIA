@@ -215,6 +215,60 @@ class LoanCheckinScanTest extends TestCase
         $this->assertSame(2, $product->fresh()->quantity_written_off);
     }
 
+    public function test_consumed_supply_needs_no_cajon_and_does_not_return_to_stock(): void
+    {
+        $product = Product::factory()->supply()->create(['quantity' => 5]);
+        $loan = $this->supplyLoan($product);
+
+        $this->postJson('/api/loans/checkin', ['loan_id' => $loan->id, 'items' => [['product_id' => $product->id, 'condition' => 'consumido']]])
+            ->assertOk()
+            ->assertJsonPath('data.items.0.return_condition', 'consumido')
+            ->assertJsonPath('data.items.0.consumed_quantity', 2);
+
+        $fresh = $product->fresh();
+        $this->assertSame(5, $fresh->quantity);
+        $this->assertSame(0, (int) $fresh->quantity_written_off);
+        $this->assertNotNull($loan->items[0]->fresh()->returned_at);
+    }
+
+    public function test_partially_consumed_supply_returns_the_rest_to_its_cajon(): void
+    {
+        $product = Product::factory()->supply()->create(['quantity' => 5, 'cajon_id' => $this->shelf->id]);
+        $loan = $this->supplyLoan($product, 4);
+        $row = ['product_id' => $product->id, 'condition' => 'consumido', 'consumed_quantity' => 1];
+
+        // Vuelven 3: hay que escanear su cajón.
+        $this->postJson('/api/loans/checkin', ['loan_id' => $loan->id, 'items' => [$row]])
+            ->assertUnprocessable()->assertJsonValidationErrors('items.0.cajon_id');
+
+        $this->postJson('/api/loans/checkin', ['loan_id' => $loan->id, 'items' => [$row + ['cajon_id' => $this->shelf->id]]])
+            ->assertOk()
+            ->assertJsonPath('data.items.0.consumed_quantity', 1);
+
+        $this->assertSame(8, $product->fresh()->quantity);
+    }
+
+    public function test_cannot_consume_more_than_was_lent(): void
+    {
+        $product = Product::factory()->supply()->create(['quantity' => 5]);
+        $loan = $this->supplyLoan($product, 2);
+
+        $this->postJson('/api/loans/checkin', ['loan_id' => $loan->id, 'items' => [
+            ['product_id' => $product->id, 'condition' => 'consumido', 'consumed_quantity' => 3],
+        ]])->assertUnprocessable()->assertJsonValidationErrors('items.0.consumed_quantity');
+
+        $this->assertNull($loan->items[0]->fresh()->returned_at);
+    }
+
+    public function test_units_cannot_be_marked_as_consumed(): void
+    {
+        [$loanId, $itemId, $units] = $this->unitLoan(1);
+
+        $this->postJson('/api/loans/checkin', ['loan_id' => $loanId, 'items' => [
+            ['item_id' => $itemId, 'condition' => 'consumido', 'units' => [['id' => $units[0]->id]]],
+        ]])->assertUnprocessable()->assertJsonValidationErrors('items.0.condition');
+    }
+
     public function test_cajon_of_another_storeroom_is_rejected(): void
     {
         $foreign = $this->foreignCajon();

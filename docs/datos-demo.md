@@ -12,9 +12,9 @@ Corre con `php artisan migrate:fresh --seed` en `APP_ENV=local` (destruye la BD 
 - **Un pañol por área** con pañolero y director: Informática (`panol@`, `panol2@`, `director@`, `director2@`),
   Automatización (`panol.automatizacion@`, `director.automatizacion@`) y Diseño (`panol.diseno@`, `director.diseno@`).
   Cada carrera (16, de las 3 áreas) sugiere el pañol de su área.
-- 23 docentes de las 3 áreas (`docente@` y `docente1..22@`, uno inactivo), 30 estudiantes (3 inactivos) y 10 proveedores
+- 23 docentes de las 3 áreas (el docente de presentación y `docente1..22@`, uno inactivo), 30 estudiantes (3 inactivos) y 10 proveedores
   con área (≥3 activos por área). Todas las cuentas con la contraseña `Admin1234!`.
-- El correo, nombre y RUN del director de prueba salen de `SEED_DIRECTOR_EMAIL`, `SEED_DIRECTOR_NAME` y `SEED_DIRECTOR_RUN` (por defecto `director@sgia.cl`, «Claudio Riquelme Fuentes» y sin RUN); en el sitio de la
+- El correo, nombre y RUN del director de prueba salen de `SEED_DIRECTOR_EMAIL`, `SEED_DIRECTOR_NAME` y `SEED_DIRECTOR_RUN` (por defecto `davidrubilar0106@gmail.com`, «Victor Rubilar» y sin RUN); los del docente de presentación, de `SEED_TEACHER_EMAIL` y `SEED_TEACHER_NAME` (por defecto `alerrsi2005@gmail.com`, «Alexis Salazar»); en el sitio de la
   defensa es un Gmail propio para que sus correos le lleguen directo. El proveedor Systelec usa `systelec070@gmail.com`.
 
 ## Inventario
@@ -47,7 +47,7 @@ en camino (reservadas) y las solicitudes de compra.
 **Préstamos y devoluciones** (pañol de Informática, por `LoanService`)
 1. Alumno con préstamo abierto y un informe que el pañol ingresó a su nombre (la devolución lo avisa).
 2. Alumno con préstamo abierto sin informe («Registrar informe»).
-3. `docente@sgia.cl` con 3 equipos abiertos (uno es una maqueta FTTH con sus piezas) y un informe con los 4 problemas,
+3. El docente de presentación (`SEED_TEACHER_EMAIL`) con 3 equipos abiertos (uno es una maqueta FTTH con sus piezas) y un informe con los 4 problemas,
    sugerencia, foto y adjunto.
 4. Devolución parcial (vuelve 1 de 2 cámaras IP).
 5. Devuelto completo: unidad buena, unidad regular e insumo.

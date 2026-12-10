@@ -19,6 +19,9 @@ class LoanItem extends Model
 
     public const CONDITION_LOST = 'extraviado';
 
+    /** Solo insumos: se gastó durante el préstamo (pegamento, cinta); no vuelve al stock ni cuenta como baja. */
+    public const CONDITION_CONSUMED = 'consumido';
+
     protected $fillable = [
         'loan_id',
         'product_id',
@@ -26,6 +29,7 @@ class LoanItem extends Model
         'quantity',
         'delivered_quantity',
         'returned_quantity',
+        'consumed_quantity',
         'returned_at',
         'return_condition',
     ];
@@ -36,6 +40,7 @@ class LoanItem extends Model
             'quantity' => 'integer',
             'delivered_quantity' => 'integer',
             'returned_quantity' => 'integer',
+            'consumed_quantity' => 'integer',
             'returned_at' => 'datetime',
         ];
     }

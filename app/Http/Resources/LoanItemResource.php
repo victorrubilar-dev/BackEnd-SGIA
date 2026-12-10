@@ -33,6 +33,7 @@ class LoanItemResource extends JsonResource
             'quantity' => (int) $this->quantity,
             'delivered_quantity' => (int) $this->delivered_quantity,
             'returned_quantity' => (int) $this->returned_quantity,
+            'consumed_quantity' => (int) $this->consumed_quantity,
             'units' => $this->when($this->relationLoaded('units'), fn () => $this->units->map(fn ($unit) => [
                 'id' => $unit->id,
                 'code' => $unit->code,

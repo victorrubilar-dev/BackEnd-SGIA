@@ -69,7 +69,7 @@ En producción solo se siembran los catálogos base y `admin@sgia.cl`; `DemoSeed
   sudo -u www-data php artisan config:cache"
 ```
 
-- `APP_ENV=demo` solo en ese proceso: `DatabaseSeeder` crea `director@`, `panol@` y `docente@sgia.cl` y `DemoSeeder` la Sede Temuco completa (unos 70 s).
+- `APP_ENV=demo` solo en ese proceso: `DatabaseSeeder` crea `panol@sgia.cl`, el director (`SEED_DIRECTOR_*`, por defecto Victor Rubilar `davidrubilar0106@gmail.com`) y el docente (`SEED_TEACHER_*`, por defecto Alexis Salazar `alerrsi2005@gmail.com`) y `DemoSeeder` la Sede Temuco completa (unos 70 s).
 - El correo y la cola van al log en ese proceso: la siembra pasa por los servicios reales (alertas de stock, préstamos, compras), que si no mandarían correos de verdad por Brevo a las direcciones de demostración.
 - Todas las cuentas quedan con `SEED_ADMIN_PASSWORD` (en `~/.config/sgia-aws/secrets.env`): nadie sin esa clave entra. En la web, «Cambiar rol» la pide una vez al administrador (`FrondEnd-SGIA/docs/accesos-demo.md`).
 - Con productos ya cargados, `DemoSeeder` solo vuelve a dejar los 4 insumos de la defensa bajo el stock mínimo (repetible antes de presentar).

@@ -119,7 +119,7 @@ class DemoSeederTest extends TestCase
         $this->assertGreaterThanOrEqual(5, Loan::where('status', Loan::STATUS_PENDING)->where('type', Loan::TYPE_REMOTE)->count());
         $this->assertSame(0, Loan::where('type', Loan::TYPE_DIRECT)->whereNot('status', Loan::STATUS_PROCESSED)->count());
         $this->assertGreaterThanOrEqual(3, Loan::where('status', Loan::STATUS_PROCESSED)->whereNull('returned_at')->where('due_date', '<', today())->count());
-        $this->assertGreaterThanOrEqual(4, Loan::whereHas('requester', fn ($q) => $q->where('email', 'docente@sgia.cl'))->count());
+        $this->assertGreaterThanOrEqual(4, Loan::whereHas('requester', fn ($q) => $q->where('email', config('sgia.seed_teacher_email')))->count());
         $this->assertEqualsCanonicalizing(['bueno', 'regular', 'danado', 'extraviado'], $values('loan_item_units', 'return_condition'));
         $partial = Loan::whereNull('returned_at')->whereHas('items.units', fn ($q) => $q->whereNotNull('loan_item_units.returned_at'))->exists();
         $this->assertTrue($partial, 'Falta una devolución parcial.');
@@ -131,7 +131,7 @@ class DemoSeederTest extends TestCase
         $this->assertTrue(IncidentReport::whereNull('problems')->exists());
         $this->assertTrue(IncidentReport::whereNotNull('signature_path')->whereNotNull('evidence_photo_path')->whereNotNull('attachment')->exists());
         $this->assertTrue(IncidentReport::whereIn('teacher_name', Student::pluck('full_name'))->exists(), 'Falta un informe a nombre de un alumno.');
-        $this->assertGreaterThanOrEqual(4, IncidentReport::whereHas('reporter', fn ($q) => $q->where('email', 'docente@sgia.cl'))->count());
+        $this->assertGreaterThanOrEqual(4, IncidentReport::whereHas('reporter', fn ($q) => $q->where('email', config('sgia.seed_teacher_email')))->count());
 
         // Mantenciones y documentos.
         $this->assertEqualsCanonicalizing(MaintenanceRecord::STATUSES, $values('maintenance_records', 'status'));
@@ -163,7 +163,7 @@ class DemoSeederTest extends TestCase
         $this->assertGreaterThan(0, FailedLogin::where('reason', FailedLogin::REASON_THROTTLED)->count());
 
         // La API lee lo sembrado (antes `/novedades` daba 500 por `problems` mal formados).
-        Sanctum::actingAs(User::where('email', 'director@sgia.cl')->firstOrFail());
+        Sanctum::actingAs(User::where('email', config('sgia.seed_director_email'))->firstOrFail());
         $this->getJson('/api/incident-reports?per_page=100')->assertOk()
             ->assertJsonStructure(['data' => [['problems' => [['type', 'description', 'label']]]]]);
 

@@ -739,8 +739,8 @@ class DemoSeeder extends Seeder
             ['name' => $t[0], 'password' => $password, 'role' => User::ROLE_TEACHER, 'area' => $names[$t[1]], 'is_active' => $t[2] ?? true]
         )->setRelation('careerCode', $t[1]));
 
-        $demo = User::where('email', 'docente@sgia.cl')->firstOrFail();
-        $demo->update(['name' => 'Francisco Morales Bravo', 'area' => $names['II']]);
+        $demo = User::where('email', config('sgia.seed_teacher_email'))->firstOrFail();
+        $demo->update(['name' => config('sgia.seed_teacher_name'), 'area' => $names['II']]);
 
         return $teachers->push($demo->setRelation('careerCode', 'II'));
     }
@@ -1116,7 +1116,7 @@ class DemoSeeder extends Seeder
         $blocks = [['08:30', '10:00', 'Bloque 1-2'], ['10:15', '11:45', 'Bloque 3-4'], ['14:00', '15:30', 'Bloque 5-6'], ['15:45', '17:15', 'Bloque 7-8']];
         $busy = [];
         $active = $teachers->filter(fn ($t) => $t->is_active)->values();
-        $demoTeacher = $teachers->firstWhere('email', 'docente@sgia.cl');
+        $demoTeacher = $teachers->firstWhere('email', config('sgia.seed_teacher_email'));
 
         for ($i = 1; $i <= 240; $i++) {
             // Las 4 primeras, de la cuenta de presentación; 5 solicitudes fijas en la cola; ~15 en los últimos 5 días;
@@ -1180,6 +1180,11 @@ class DemoSeeder extends Seeder
                     'returned_quantity' => $returned ? $qty : 0, 'returned_at' => $returned,
                     'return_condition' => $returned ? ['bueno', 'bueno', 'bueno', 'bueno', 'regular', 'danado'][mt_rand(0, 5)] : null,
                 ]);
+
+                // Insumo aún prestado: fuera del pañol, como lo deja LoanService al entregar.
+                if ($open && $p->type === Product::TYPE_SUPPLY) {
+                    Product::whereKey($p->id)->where('quantity', '>=', $qty)->decrement('quantity', $qty);
+                }
 
                 if ($status === Loan::STATUS_PROCESSED && $p->hasUnits()) {
                     $unit = EquipmentUnit::where('product_id', $p->id)->where('status', EquipmentUnit::STATUS_AVAILABLE)
@@ -1306,7 +1311,7 @@ class DemoSeeder extends Seeder
         foreach ($cases as $i => [$key, $title, $desc, $severity, $status, $request]) {
             $product = $products[$key];
             // 1 de cada 6 es de la cuenta de presentación (su «Mis informes» nunca queda vacío).
-            $teacher = $i % 6 === 0 ? $teachers->firstWhere('email', 'docente@sgia.cl') : $teachers->random();
+            $teacher = $i % 6 === 0 ? $teachers->firstWhere('email', config('sgia.seed_teacher_email')) : $teachers->random();
             $at = now()->subDays(mt_rand(1, 90));
             $report = IncidentReport::create([
                 'product_id' => $product->id,
@@ -1463,7 +1468,7 @@ class DemoSeeder extends Seeder
         $checkout($student($s2), 'Infraestructura de TI', 'II', [$item('proyector_portatil'), $item('hdmi', 2)], 0, 1);
 
         // 3. Cuenta de presentación: 3 equipos abiertos (uno es una maqueta con sus piezas) y un informe completo.
-        $demo = $teacher('docente@sgia.cl');
+        $demo = $teacher(config('sgia.seed_teacher_email'));
         $l3 = $checkout(['borrower_name' => $demo->name], 'Infraestructura de TI', 'II', [$item('notebook'), $item('nas'), $item('maq_fibra')], 0, 2, $demo);
         $photo = 'incidents/evidence/demo-'.Str::uuid().'.png';
         Storage::disk('local')->put($photo, $this->png('Foto: teclado del notebook', [236, 240, 245], 480, 320));
